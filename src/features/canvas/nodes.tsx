@@ -13,7 +13,7 @@ import { handleSide, type PartNode, type WireEdge } from './toFlow'
 
 const percent = (fraction: number) => `${Number((fraction * 100).toPrecision(3))}%`
 
-const Part = ({ data: { component, rotation, result, loose, mark }, selected }: NodeProps<PartNode>) => {
+const Part = ({ data: { component, rotation, result, loose, labelSide, mark }, selected }: NodeProps<PartNode>) => {
   const actions = useCanvasActions()
   const [editing, setEditing] = useState(false)
   const glow = result && glowOf(component, result)
@@ -22,7 +22,7 @@ const Part = ({ data: { component, rotation, result, loose, mark }, selected }: 
   const canType = actions !== null && component.kind !== 'switch'
 
   return (
-    <div className="part" style={symbolSize({ x: 0, y: 0, rotation })} data-selected={selected} data-upright={rotation % 180 === 0} data-mark={mark?.kind}>
+    <div className="part" style={symbolSize({ x: 0, y: 0, rotation })} data-selected={selected} data-label={labelSide} data-mark={mark?.kind}>
       {glow !== undefined && <div className="glow" style={{ opacity: Math.min(glow, 1) }} />}
       <PartSymbol part={component} rotation={rotation} glow={Math.min(glow ?? 0, 1)} current={flow} />
       <div className="part-label" onDoubleClick={canType ? () => { setEditing(true) } : undefined}>

@@ -1,3 +1,4 @@
+import { labelSides } from './labels'
 import type { NetId } from './circuit'
 import { GRID, labelBox, placedTerminals, symbolBox, type Branch, type CircuitDocument, type PlacedTerminal } from './document'
 import { boxesOverlap, crossesBox, meetingOf, samePoint, segmentsOf, simplify, type Box, type Point, type Segment } from './geometry'
@@ -211,7 +212,9 @@ const isUpToDate = (branches: readonly Branch[], terminals: readonly PlacedTermi
 export const updateWires = (document: CircuitDocument): CircuitDocument => {
   const parts = Object.values(document.placement.parts)
   const symbols = parts.map(symbolBox)
-  const labels = parts.map(labelBox)
+  // Labels move out of each other's way first. Wires then go round them.
+  const sides = labelSides({ ...document, placement: { ...document.placement, wires: {} } })
+  const labels = Object.entries(document.placement.parts).map(([id, part]) => labelBox(part, sides[id]))
   const ends = document.circuit.nets.flatMap(({ id }) =>
     placedTerminals(document, id).map(({ point }) => ({ netId: id, box: { x: point.x - 1, y: point.y - 1, width: 2, height: 2 } })),
   )

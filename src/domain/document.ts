@@ -41,11 +41,21 @@ export const symbolBox = (part: PlacedPart): Box => {
   return { x: part.x - width / 2, y: part.y - height / 2, width, height }
 }
 
-/** The label is to the right of an upright part, and below one lying on its side. */
-export const labelBox = (part: PlacedPart): Box =>
-  isUpright(part)
-    ? { x: part.x + SYMBOL.width / 2, y: part.y - LABEL.height / 2, ...LABEL }
-    : { x: part.x - LABEL.width / 2, y: part.y + SYMBOL.width / 2, ...LABEL }
+export type LabelSide = 'right' | 'left' | 'below' | 'above'
+
+/** The usual place for a label: right of an upright part, and below one lying on its side. */
+export const defaultSide = (part: PlacedPart): LabelSide => (isUpright(part) ? 'right' : 'below')
+
+export const labelBox = (part: PlacedPart, side: LabelSide = defaultSide(part), width: number = LABEL.width): Box => {
+  const [height, gap] = [LABEL.height, SYMBOL.width / 2]
+  const [middleX, middleY] = [part.x - width / 2, part.y - height / 2]
+  switch (side) {
+    case 'right': return { x: part.x + gap, y: middleY, width, height }
+    case 'left': return { x: part.x - gap - width, y: middleY, width, height }
+    case 'below': return { x: middleX, y: part.y + gap, width, height }
+    case 'above': return { x: middleX, y: part.y - gap - height, width, height }
+  }
+}
 
 /** Unit step pointing away from the part at a terminal. */
 export const outwards = ({ rotation }: PlacedPart, terminal: TerminalName): Point => {
@@ -76,17 +86,5 @@ export const junctionsOf = (document: CircuitDocument): readonly Point[] =>
       ...placedTerminals(document, netId).map(({ point, out }) => [point, { x: point.x - out.x, y: point.y - out.y }]),
     ]),
   )
-
-/** The area covered by parts, labels and wires. Undefined if nothing is drawn. */
-export const boundsOf = ({ placement }: CircuitDocument): Box | undefined => {
-  const parts = Object.values(placement.parts)
-  if (parts.length === 0) return undefined
-  const boxes = parts.flatMap((part) => [symbolBox(part), labelBox(part)])
-  const points = Object.values(placement.wires).flatMap((branches) => branches.flatMap((branch) => branch.points))
-  const xs = [...boxes.flatMap(({ x, width }) => [x, x + width]), ...points.map(({ x }) => x)]
-  const ys = [...boxes.flatMap(({ y, height }) => [y, y + height]), ...points.map(({ y }) => y)]
-  const [left, top] = [Math.min(...xs), Math.min(...ys)]
-  return { x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }
-}
 
 export const snap = (value: number): number => Math.round(value / GRID) * GRID

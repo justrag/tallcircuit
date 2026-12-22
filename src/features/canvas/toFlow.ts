@@ -1,12 +1,13 @@
 import { Position, type Edge, type Node } from '@xyflow/react'
 import type { Component, ComponentId, Terminal, TerminalName } from '#/domain/circuit'
-import { outwards, placedTerminals, terminalPoint, type CircuitDocument, type PlacedPart, type Rotation } from '#/domain/document'
+import { defaultSide, outwards, placedTerminals, terminalPoint, type CircuitDocument, type LabelSide, type PlacedPart, type Rotation } from '#/domain/document'
 import { describeValue } from '#/domain/format'
 import type { Point } from '#/domain/geometry'
+import { labelSides } from '#/domain/labels'
 import { looseEnds, type Highlights, type Mark } from '#/domain/review'
 import type { PartResult } from '#/domain/solve'
 
-export type PartNode = Node<{ component: Component; rotation: Rotation; result: PartResult | undefined; loose: readonly TerminalName[]; mark: Mark | undefined }, 'part'>
+export type PartNode = Node<{ component: Component; rotation: Rotation; result: PartResult | undefined; loose: readonly TerminalName[]; labelSide: LabelSide; mark: Mark | undefined }, 'part'>
 export type WireEdge = Edge<{ from: Terminal; points: readonly Point[] }, 'wire'>
 
 const HANDLE = 16
@@ -25,7 +26,7 @@ export const handleSide = (rotation: Rotation, terminal: 'a' | 'b'): Position =>
 
 export const wireId = ({ componentId, terminal }: Terminal): string => `${componentId}/${terminal}`
 
-const toNode = (component: Component, part: PlacedPart, data: Pick<PartNode['data'], 'result' | 'loose' | 'mark'>): PartNode => ({
+const toNode = (component: Component, part: PlacedPart, data: Pick<PartNode['data'], 'result' | 'loose' | 'labelSide' | 'mark'>): PartNode => ({
   id: component.id,
   type: 'part',
   position: { x: part.x, y: part.y },
@@ -47,23 +48,27 @@ const toNode = (component: Component, part: PlacedPart, data: Pick<PartNode['dat
 })
 
 export const toNodes = (
-  { circuit, placement }: CircuitDocument,
+  document: CircuitDocument,
   selected: readonly ComponentId[],
   results: ReadonlyMap<ComponentId, PartResult> | undefined,
   highlights?: Highlights,
-): PartNode[] => [
+): PartNode[] => {
+  const { circuit, placement } = document
+  const sides = labelSides(document)
+  return [
   // Removed parts are only pictures. Their IDs may be in use again.
   ...(highlights?.removed ?? []).map(({ component, place }): PartNode => ({
-    ...toNode({ ...component, id: `removed-${component.id}` }, place, { result: undefined, loose: [], mark: { kind: 'removed', text: 'removed' } }),
+    ...toNode({ ...component, id: `removed-${component.id}` }, place, { result: undefined, loose: [], labelSide: defaultSide(place), mark: { kind: 'removed', text: 'removed' } }),
     selectable: false,
   })),
   ...circuit.components.flatMap((component): PartNode[] => {
     const part = placement.parts[component.id]
     if (!part) return []
-    const node = toNode(component, part, { result: results?.get(component.id), loose: looseEnds(circuit, component), mark: highlights?.marks.get(component.id) })
+    const node = toNode(component, part, { result: results?.get(component.id), loose: looseEnds(circuit, component), labelSide: sides[component.id] ?? defaultSide(part), mark: highlights?.marks.get(component.id) })
     return [{ ...node, selected: selected.includes(component.id) }]
   }),
-]
+  ]
+}
 
 export const toEdges = (document: CircuitDocument, selected: readonly Terminal[], rewired: readonly Terminal[] = []): WireEdge[] => {
   const chosen = new Set(selected.map(wireId))

@@ -54,7 +54,10 @@
   line-height: 1.25;
   white-space: nowrap;
 }
-.part[data-upright='false'] .part-label { top: calc(100% + 2px); left: 50%; transform: translateX(-50%); text-align: center; }
+.part[data-label='left'] .part-label { right: calc(100% + 2px); left: auto; justify-items: end; text-align: right; }
+.part:is([data-label='below'], [data-label='above']) .part-label { left: 50%; justify-items: center; transform: translateX(-50%); text-align: center; }
+.part[data-label='below'] .part-label { top: calc(100% + 2px); }
+.part[data-label='above'] .part-label { top: auto; bottom: calc(100% + 2px); }
 .part-name { font-weight: 700; }
 .part-value { color: var(--text-soft); }
 .part-result { font-weight: 550; }
@@ -126,7 +129,6 @@
 .part[data-mark='removed'] .symbol { opacity: 0.45; }
 .part[data-mark='removed'] :is(.part-name, .part-value) { text-decoration: line-through; }
 .part-mark { display: flex; align-items: center; gap: 0.25rem; font-weight: 650; color: var(--mark); background: var(--canvas); }
-.part[data-upright='false'] .part-mark { justify-content: center; }
 .mark-icon { flex: none; fill: none; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; }
 .mark-icon[data-kind='changed'] { stroke-width: 1.5; }
 .canvas .react-flow__edge.wire-changed .react-flow__edge-path { stroke: var(--added); stroke-width: 4; }

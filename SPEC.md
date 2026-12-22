@@ -299,6 +299,8 @@ Both use a relative tolerance, plus an allowance for rounding. The allowance mat
 
 `elkjs` receives part sizes, terminals as fixed ports, and connections. It returns coordinates and draws nothing. Its wire routes are used until a connected part moves. The app's own router then redraws the affected wires. It tries simple right-angled routes and picks the cheapest, where passing through parts, labels or other wires costs most.
 
+A label is right of an upright part and below one lying on its side. It moves to the opposite side when it would otherwise cover another label, a part or a wire.
+
 Parts added by an accepted change are placed near what they connect to; existing parts stay put.
 
 Parts are drawn vertically, with the positive side of the first battery at the top, so current generally flows down the page. The first battery is on the left and other parts keep the order in which they were described.

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { crossesBox, segmentsOf } from './geometry'
-import { boundsOf, junctionsOf, labelBox, placedTerminals, type CircuitDocument } from './document'
+import { boundsOf } from './labels'
+import { junctionsOf, labelBox, placedTerminals, type CircuitDocument } from './document'
 import { documentFrom, rotateParts } from './edit'
 import { examples } from './examples'
 

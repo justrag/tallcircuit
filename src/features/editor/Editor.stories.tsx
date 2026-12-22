@@ -6,6 +6,7 @@ import { circuitFrom, type Circuit } from '#/domain/circuit'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { AssistantMessage } from '#/server/chat'
 import { exampleDocument } from '#/testing/documents'
+import { crowded } from '#/testing/crowded'
 import { followUp } from '#/testing/followUp'
 import { runElkInWorker } from '../canvas/elk'
 import { Editor, type Saving } from './Editor'
@@ -172,5 +173,15 @@ export const AsksForAChangeAndAcceptsPartOfIt: Story = {
     await expect(canvas.getByText('I suggest 12 V and a switch.')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
     await expect(canvas.queryByRole('heading', { name: 'Suggested changes' })).toBeNull()
+  },
+}
+export const CrowdedLabels: Story = {
+  args: { document: crowded, title: 'Parts close together' },
+  play: async ({ canvasElement }) => {
+    await solve(canvasElement)
+    const labels = [...canvasElement.querySelectorAll('.part-label')].map((label) => label.getBoundingClientRect())
+    const overlaps = labels.flatMap((one, index) =>
+      labels.slice(index + 1).filter((other) => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom))
+    await expect(overlaps).toHaveLength(0)
   },
 }
