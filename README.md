@@ -49,3 +49,7 @@ pnpm test:backup  # backs up a test database, restores it and compares the two
 Settings are given to the running container, never to the build. `.env.example` describes all of them. A public server needs `APP_URL`, `BEHIND_PROXY=true`, `DATABASE_URL` and `BETTER_AUTH_SECRET`; `ANTHROPIC_API_KEY` turns on the live AI. The app must be reachable only through its reverse proxy.
 
 `.github/workflows/release.yml` tests every change and publishes the image from the main branch.
+
+## Licence
+
+[MIT](LICENSE)
