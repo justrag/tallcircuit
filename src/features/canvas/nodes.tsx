@@ -1,5 +1,6 @@
 import { BaseEdge, Handle, type EdgeProps, type NodeProps } from '@xyflow/react'
 import { useState } from 'react'
+import { symbolSize } from '#/domain/document'
 import { describeValue, formatQuantity } from '#/domain/format'
 import { toSvgPath } from '#/domain/geometry'
 import { parseValue } from '#/domain/parse'
@@ -20,7 +21,7 @@ const Part = ({ data: { component, rotation, result, loose }, selected }: NodePr
   const canType = actions !== null && component.kind !== 'switch'
 
   return (
-    <div className="part" data-selected={selected} data-upright={rotation % 180 === 0}>
+    <div className="part" style={symbolSize({ x: 0, y: 0, rotation })} data-selected={selected} data-upright={rotation % 180 === 0}>
       {glow !== undefined && <div className="glow" style={{ opacity: Math.min(glow, 1) }} />}
       <PartSymbol part={component} rotation={rotation} glow={Math.min(glow ?? 0, 1)} current={flow} />
       <div className="part-label" onDoubleClick={canType ? () => { setEditing(true) } : undefined}>

@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { Circuit, ComponentId, PartKind, Terminal } from '#/domain/circuit'
 import type { CircuitDocument } from '#/domain/document'
 import * as edit from '#/domain/edit'
+import { dropParts } from '#/domain/insert'
 import type { Point } from '#/domain/geometry'
 import { record, redo, startHistory, undo, type History } from '#/domain/history'
 import { solve, type Solution } from '#/domain/solve'
@@ -74,7 +75,7 @@ export const createEditorStore = (document: CircuitDocument): EditorStore =>
           set({ selection: { parts: [added.id], wires: [] } })
         },
         move: (moves) => {
-          change((present) => edit.moveParts(present, moves))
+          change((present) => dropParts(present, moves))
         },
         connect: (from, to) => {
           change((present) => edit.connect(present, from, to))

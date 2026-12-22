@@ -28,6 +28,13 @@ export const findJunctions = (paths: readonly (readonly Point[])[]): readonly Po
   )
 }
 
+export const withMargin = ({ x, y, width, height }: Box, margin: number): Box => ({
+  x: x - margin,
+  y: y - margin,
+  width: width + 2 * margin,
+  height: height + 2 * margin,
+})
+
 /** True if the inside of two boxes overlap. Touching edges do not count. */
 export const boxesOverlap = (p: Box, q: Box): boolean =>
   p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height

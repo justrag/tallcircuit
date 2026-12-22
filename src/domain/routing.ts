@@ -6,6 +6,8 @@ import { boxesOverlap, crossesBox, meetingOf, samePoint, segmentsOf, simplify, t
 const COST = { throughPart: 5000, alongOtherWire: 2000, touchOtherWire: 800, throughLabel: 120, crossOtherWire: 60, bend: 24 } as const
 
 type Surroundings = {
+  /** Small areas around the ends of parts on other nets. A wire there would look connected. */
+  readonly otherEnds: readonly Box[]
   readonly symbols: readonly Box[]
   readonly labels: readonly Box[]
   readonly otherWires: readonly Segment[]
@@ -13,7 +15,7 @@ type Surroundings = {
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0)
 
-const segmentCost = (segment: Segment, { symbols, labels, otherWires }: Surroundings): number => {
+const segmentCost = (segment: Segment, { otherEnds, symbols, labels, otherWires }: Surroundings): number => {
   const [p, q] = segment
   const wires = otherWires.map((other): number => {
     switch (meetingOf(segment, other)) {
@@ -25,6 +27,7 @@ const segmentCost = (segment: Segment, { symbols, labels, otherWires }: Surround
   })
   return (
     Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + COST.bend +
+    COST.throughPart * otherEnds.filter((box) => crossesBox(segment, box)).length +
     COST.throughPart * symbols.filter((box) => crossesBox(segment, box)).length +
     COST.throughLabel * labels.filter((box) => crossesBox(segment, box)).length +
     sum(wires)
@@ -52,6 +55,7 @@ const nearby = (p: Point, q: Point, all: Surroundings): Surroundings => {
   }
   const inRegion = (box: Box) => boxesOverlap(box, region)
   return {
+    otherEnds: all.otherEnds.filter(inRegion),
     symbols: all.symbols.filter(inRegion),
     labels: all.labels.filter(inRegion),
     otherWires: all.otherWires.filter((segment) => crossesBox(segment, region)),
@@ -189,8 +193,8 @@ export const routeNet = (terminals: readonly PlacedTerminal[], surroundings: Sur
 
 const sameTerminal = (p: Branch['from'], q: Branch['from']) => p.componentId === q.componentId && p.terminal === q.terminal
 
-/** True if stored wires still reach every terminal where it is now, without passing through a part. */
-const isUpToDate = (branches: readonly Branch[], terminals: readonly PlacedTerminal[], symbols: readonly Box[]): boolean => {
+/** True if stored wires still reach every terminal where it is now, clear of parts and the ends of other nets. */
+const isUpToDate = (branches: readonly Branch[], terminals: readonly PlacedTerminal[], obstacles: readonly Box[]): boolean => {
   const startsRight = branches.every(({ from, points }) =>
     terminals.some((terminal) => sameTerminal(terminal, from) && points[0] && samePoint(terminal.point, points[0])),
   )
@@ -199,7 +203,7 @@ const isUpToDate = (branches: readonly Branch[], terminals: readonly PlacedTermi
   const expected = terminals.length === 2 ? 1 : terminals.length
   return (
     startsRight && reachesAll && branches.length === expected &&
-    branches.every(({ points }) => segmentsOf(points).every((segment) => !symbols.some((box) => crossesBox(segment, box))))
+    branches.every(({ points }) => segmentsOf(points).every((segment) => !obstacles.some((box) => crossesBox(segment, box))))
   )
 }
 
@@ -208,18 +212,22 @@ export const updateWires = (document: CircuitDocument): CircuitDocument => {
   const parts = Object.values(document.placement.parts)
   const symbols = parts.map(symbolBox)
   const labels = parts.map(labelBox)
+  const ends = document.circuit.nets.flatMap(({ id }) =>
+    placedTerminals(document, id).map(({ point }) => ({ netId: id, box: { x: point.x - 1, y: point.y - 1, width: 2, height: 2 } })),
+  )
+  const otherEndsFor = (netId: NetId) => ends.filter((end) => end.netId !== netId).map(({ box }) => box)
   const nets = document.circuit.nets
     .map(({ id }) => ({ id, terminals: placedTerminals(document, id) }))
     .filter(({ terminals }) => terminals.length > 1)
   const isKept = ({ id, terminals }: (typeof nets)[number]) =>
-    isUpToDate(document.placement.wires[id] ?? [], terminals, symbols)
+    isUpToDate(document.placement.wires[id] ?? [], terminals, [...symbols, ...otherEndsFor(id)])
 
   const kept = nets.filter(isKept).map(({ id }) => [id, document.placement.wires[id] ?? []] as const)
   const wires = nets
     .filter((net) => !isKept(net))
     .reduce<readonly (readonly [NetId, readonly Branch[]])[]>((drawn, { id, terminals }) => {
       const otherWires = drawn.flatMap(([, branches]) => branches.flatMap(({ points }) => segmentsOf(points)))
-      return [...drawn, [id, routeNet(terminals, { symbols, labels, otherWires })]]
+      return [...drawn, [id, routeNet(terminals, { otherEnds: otherEndsFor(id), symbols, labels, otherWires })]]
     }, kept)
   return { ...document, placement: { ...document.placement, wires: Object.fromEntries(wires) } }
 }

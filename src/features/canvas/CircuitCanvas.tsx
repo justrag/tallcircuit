@@ -1,16 +1,17 @@
 import '@xyflow/react/dist/style.css'
 import './canvas.css'
 import {
-  Background, BackgroundVariant, ConnectionLineType, ConnectionMode, getViewportForBounds, ReactFlow, useReactFlow, ViewportPortal,
+  Background, BackgroundVariant, ConnectionLineType, ConnectionMode, getViewportForBounds, Panel, ReactFlow, useReactFlow, ViewportPortal,
   type Connection, type EdgeChange, type NodeChange,
 } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentId, PartKind, Terminal } from '#/domain/circuit'
 import { boundsOf, GRID, junctionsOf, type CircuitDocument } from '#/domain/document'
-import { moveParts } from '#/domain/edit'
+import { dropParts } from '#/domain/insert'
 import type { Point } from '#/domain/geometry'
 import type { PartResult } from '#/domain/solve'
 import { CanvasActionsContext } from './CanvasActions'
+import { connectionHint } from './hint'
 import { edgeTypes, nodeTypes } from './nodes'
 import { toEdges, toNodes, wireId, type PartNode, type WireEdge } from './toFlow'
 
@@ -55,10 +56,11 @@ export const CircuitCanvas = ({
   const container = useRef<HTMLDivElement>(null)
   // Positions while dragging. The document changes once, when the drag ends, so undo treats it as one step.
   const [dragged, setDragged] = useState<ReadonlyMap<ComponentId, Point>>()
-  const shown = useMemo(() => (dragged ? moveParts(document, dragged) : document), [document, dragged])
+  const shown = useMemo(() => (dragged ? dropParts(document, dragged) : document), [document, dragged])
   const nodes = useMemo(() => toNodes(shown, selection.parts, results), [shown, selection.parts, results])
   const edges = useMemo(() => toEdges(shown, selection.wires), [shown, selection.wires])
   const junctions = useMemo(() => junctionsOf(shown), [shown])
+  const hint = editable ? connectionHint(shown.circuit) : undefined
   const actions = useMemo(() => (editable ? { setValue: onSetValue } : null), [editable, onSetValue])
 
   // React Flow's own "fit view" knows only the size of the symbols, so it would cut off labels.
@@ -132,6 +134,7 @@ export const CircuitCanvas = ({
             <div key={`${x},${y}`} className="junction" style={{ transform: `translate(${x - 4}px, ${y - 4}px)` }} />
           ))}
         </ViewportPortal>
+        {hint !== undefined && <Panel position="top-left" className="canvas-hint">{hint}</Panel>}
       </ReactFlow>
     </CanvasActionsContext>
   )

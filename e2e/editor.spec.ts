@@ -112,7 +112,7 @@ for (const example of ['bypass', 'series-parallel', 'switched-branch', 'bridge',
   test(`a part added to ${example} is visible and touches no wire`, async ({ page }) => {
     await page.goto(`/edit?example=${example}`)
     await page.getByRole('button', { name: 'Add resistor' }).click()
-    const added = page.locator('.react-flow__node.selected')
+    const added = page.locator('.react-flow__node.selected .part')
     await expect(added).toBeInViewport({ ratio: 1 })
     const box = await added.boundingBox()
     const canvas = await page.locator('.canvas').boundingBox()
@@ -130,3 +130,32 @@ for (const example of ['bypass', 'series-parallel', 'switched-branch', 'bridge',
     expect(touching).toBe(0)
   })
 }
+
+test('drag a new part onto a wire to insert it', async ({ page }) => {
+  await page.goto('/edit?example=bypass')
+  const hint = page.getByText('or drag an unconnected part onto a wire')
+  await expect(hint).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add resistor' }).click()
+  await expect(hint).toBeVisible()
+  await setValue(page, 'R1', '24')
+  const part = await page.locator('.react-flow__node.selected').boundingBox()
+  const battery = await page.locator('.react-flow__node').filter({ hasText: 'V1' }).boundingBox()
+  if (!part || !battery) throw new Error('A part is not on screen')
+  await page.mouse.move(part.x + part.width / 2, part.y + part.height / 2)
+  await page.mouse.down()
+  // React Flow notes where the part was grabbed at the first movement, so start with a small one, as a hand does.
+  await page.mouse.move(part.x + part.width / 2 + 2, part.y + part.height / 2)
+  // The wire that leaves the top of the battery runs straight up from it.
+  await page.mouse.move(battery.x + battery.width / 2 + 6, battery.y - battery.height, { steps: 12 })
+  await expect(hint).toHaveCount(0)
+  const dragged = await page.locator('.react-flow__node.selected').boundingBox()
+  if (!dragged) throw new Error('R1 is not on screen')
+  // On the wire, and still under the pointer.
+  expect(Math.abs(dragged.x + dragged.width / 2 - (battery.x + battery.width / 2))).toBeLessThan(1)
+  expect(Math.abs(dragged.y + dragged.height / 2 - (battery.y - battery.height))).toBeLessThan(20)
+  await page.mouse.up()
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByText('72 Ω')).toBeVisible()
+  await page.keyboard.press('Control+z')
+  await expect(hint).toBeVisible()
+})

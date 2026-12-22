@@ -121,6 +121,8 @@ The landing page has a prompt box and a few example descriptions. Submitting cre
 - The results table is also the properties panel. Selecting a part selects its row, and the other way round.
 - Open and close switches by clicking them.
 - Undo/redo, multi-select, keyboard shortcuts.
+- New parts appear unconnected, clear of everything else. Drag between two ends to connect them, or drag an unconnected part onto a wire to insert it there. A hint explains this while any end is unconnected.
+- A wire moves aside if the end of an unrelated part lands on it, so nothing looks connected unless it is.
 - **Tidy up** re-runs automatic layout. Nothing else moves parts the user has placed.
 - Incomplete circuits stay editable.
 - On a phone, the user can view and solve a circuit and use its switches, but not edit it.

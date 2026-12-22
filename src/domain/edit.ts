@@ -1,6 +1,6 @@
 import type { Circuit, Component, ComponentId, NetId, PartKind, Terminal } from './circuit'
 import { emptyDocument, GRID, labelBox, snap, symbolBox, type CircuitDocument, type PlacedPart, type Rotation } from './document'
-import { boxesOverlap, crossesBox, segmentsOf, type Box, type Point } from './geometry'
+import { boxesOverlap, crossesBox, segmentsOf, withMargin, type Point } from './geometry'
 import { updateWires } from './routing'
 
 const PREFIX: Record<PartKind['kind'], string> = { battery: 'V', resistor: 'R', lamp: 'L', switch: 'S' }
@@ -17,7 +17,7 @@ const firstFree = (prefix: string, taken: readonly string[], from = 1): string =
   taken.includes(`${prefix}${from}`) ? firstFree(prefix, taken, from + 1) : `${prefix}${from}`
 
 /** Drops nets that no longer join anything, then redraws wires that need it. */
-const finish = (document: CircuitDocument): CircuitDocument => {
+export const finish = (document: CircuitDocument): CircuitDocument => {
   const used = new Set(document.circuit.components.flatMap(({ terminals }) => [terminals.a, terminals.b]))
   const isTidy = document.circuit.nets.every(({ id }) => used.has(id))
   const circuit = isTidy
@@ -29,13 +29,6 @@ const finish = (document: CircuitDocument): CircuitDocument => {
 const withComponents = (circuit: Circuit, change: (component: Component) => Component): Circuit => ({
   ...circuit,
   components: circuit.components.map(change),
-})
-
-const withMargin = ({ x, y, width, height }: Box, margin: number): Box => ({
-  x: x - margin,
-  y: y - margin,
-  width: width + 2 * margin,
-  height: height + 2 * margin,
 })
 
 /** True if a part here would keep a clear gap around it, so it cannot look connected to anything. */
