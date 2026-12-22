@@ -1,0 +1,28 @@
+# TallCircuit
+
+`SPEC.md` is the source of truth for scope, behaviour and build order. Update it when a decision changes; keep it a description of the product, not a log.
+
+## Commands
+
+- `pnpm dev`: app on http://localhost:3000
+- `pnpm check`: types, lint and tests. Run before calling work finished.
+
+## Code style
+
+- Plain functions and plain data. No classes, except where a library requires one.
+- Keep `src/domain` pure: no packages, network, clock or randomness.
+- Do not change inputs; return new values. Exception: the solver's matrix step may change its own local arrays.
+- Return expected errors as values, such as `{ ok: false, error }`. Throw only for bugs.
+- Model variants with union types and exhaustive `switch`.
+- Pass dependencies as arguments.
+- Readable beats clever: no currying or `pipe` chains for their own sake.
+
+## Boundaries
+
+- Layers and allowed imports are defined in `eslint.config.js`.
+- React Flow types stay in `src/features/canvas`.
+- Route loaders also run in the browser. Reach server-only code through server functions.
+
+## Git
+
+Local repository only. Do not add a remote or push.

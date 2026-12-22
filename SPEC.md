@@ -1,0 +1,499 @@
+# TallCircuit: specification
+
+Status: draft for review
+
+## 1. Summary
+
+TallCircuit turns a plain-language description of an electronic circuit into an editable diagram, then calculates what happens in it.
+
+1. **Describe** the circuit in words.
+2. **Edit** the diagram the AI produces.
+3. **Solve** it to see every voltage, current and power.
+4. **Ask for changes** and review them on the diagram before accepting.
+
+**Principle:** the AI translates, the solver calculates, the person decides.
+
+### Goals
+
+- A visitor gets from a sentence to a solved circuit without signing up.
+- The diagram is a real editor, not a picture.
+- Results are correct for any supported circuit, and checked against an independent simulator.
+- AI changes are visible, optional and undoable.
+- The public demo has a capped running cost.
+
+### Supported parts
+
+DC circuits only, with any number of each part up to the limit in section 4.3.
+
+| Part | What the user sets | Treated as |
+|---|---|---|
+| Battery | Voltage | Ideal voltage source |
+| Resistor | Resistance | Fixed resistance |
+| Lamp | Rated voltage and power | Fixed resistance; glows according to its power |
+| Switch | Open or closed | No connection when open, ideal wire when closed |
+
+Wires and junctions connect the parts and have no resistance. Parts can be connected in any arrangement, not only in series and parallel.
+
+### Out of scope
+
+- AC, capacitors, inductors, diodes, LEDs, transistors
+- Choosing component values to reach a goal ("make the current 20 mA")
+- Circuit-board layout, real part catalogues
+- Sharing, teams, real-time collaboration
+- Editing on small screens, which can view and solve only
+
+The app is for learning and demonstration, and says so.
+
+## 2. Worked examples
+
+These are test fixtures. Values are rounded for display.
+
+### 2.1 Series and parallel
+
+> "A 9 V battery, a 100 Ω resistor, then 220 Ω and 330 Ω in parallel."
+
+| Part | Voltage | Current | Power |
+|---|---:|---:|---:|
+| R1, 100 Ω | 3.879 V | 38.79 mA | 150.5 mW |
+| R2, 220 Ω | 5.121 V | 23.28 mA | 119.2 mW |
+| R3, 330 Ω | 5.121 V | 15.52 mA | 79.5 mW |
+| Battery supplies | 9 V | 38.79 mA | 349.1 mW |
+
+### 2.2 Follow-up change
+
+Starting from example 2.1:
+
+> "Put a switch in the 330 Ω branch and make the battery 12 V."
+
+The review shows one changed value, one new part and the affected wires. With both changes accepted:
+
+| Part | Switch closed | Switch open |
+|---|---:|---:|
+| R1, 100 Ω | 5.172 V, 51.72 mA | 3.750 V, 37.50 mA |
+| R2, 220 Ω | 6.828 V, 31.03 mA | 8.250 V, 37.50 mA |
+| R3, 330 Ω | 6.828 V, 20.69 mA | 0 V, 0 mA |
+| Battery supplies | 620.7 mW | 450.0 mW |
+
+Opening the switch turns off R3 but **raises** the current through R2, even though the battery supplies less. The switch is there to show effects like this, not only to turn a circuit off.
+
+### 2.3 Bridge
+
+Series and parallel rules cannot solve this one. The battery is 10 V; P is its positive side and N its negative side.
+
+| Part | Between | Voltage | Current |
+|---|---|---:|---:|
+| R1, 100 Ω | P – A | 4.130 V | 41.30 mA |
+| R2, 200 Ω | P – B | 5.217 V | 26.09 mA |
+| R3, 300 Ω | A – N | 5.870 V | 19.57 mA |
+| R4, 100 Ω | B – N | 4.783 V | 47.83 mA |
+| R5, 50 Ω | A – B | 1.087 V | 21.74 mA |
+
+### 2.4 Lamps and a bypass switch
+
+> "A 12 V battery and two 12 V, 6 W lamps in series, with a switch across the second lamp."
+
+Each lamp is 24 Ω.
+
+| Part | Switch open | Switch closed |
+|---|---:|---:|
+| Lamp 1 | 6 V, 1.5 W, 25% glow | 12 V, 6 W, 100% glow |
+| Lamp 2 | 6 V, 1.5 W, 25% glow | 0 V, 0 W, off |
+| Battery supplies | 250 mA | 500 mA |
+
+## 3. User experience
+
+### 3.1 First visit
+
+The landing page has a prompt box and a few example descriptions. Submitting creates a guest session and a project, then opens the editor. Recorded examples open without calling the AI.
+
+### 3.2 Creating a circuit
+
+- The circuit opens as an **unsaved draft**, and generating it is a single undo step.
+- If a value is missing, the AI picks a sensible one and marks it **assumed**. The mark stays until the user edits or confirms the value.
+- If a lamp is described only by its resistance, the AI asks for its rated voltage and power.
+- If the description is contradictory or its connections are unclear, the AI asks a question instead.
+- If it needs an unsupported part, the AI says which one and does not silently replace it.
+
+### 3.3 Editing
+
+- Add, move, rotate, connect, rename and delete parts.
+- Edit values with units and prefixes: `4.7k`, `220 Ω`, `1.5 V`.
+- Open and close switches by clicking them.
+- Undo/redo, multi-select, keyboard shortcuts.
+- **Tidy up** re-runs automatic layout. Nothing else moves parts the user has placed.
+- Incomplete circuits stay editable.
+
+### 3.4 Solving
+
+- **Solve** calculates the circuit and shows results on the diagram and in a table.
+- The table lists resistance, voltage, current and power for each part, plus total resistance seen by the battery when there is exactly one.
+- Arrows show current direction.
+- Lamps glow according to **actual power ÷ rated power**, also shown as a percentage. The glow stops growing at 100%; above that, the lamp shows an "over its rating" warning. This illustrates brightness and is not a physical light calculation, which the UI notes.
+- Lamps show no glow while results are out of date.
+- Editing the circuit marks results as out of date until it is solved again. Toggling a switch after a successful solve recalculates immediately.
+- Errors name the parts involved: "The battery is short-circuited through S1."
+
+### 3.5 Reviewing AI changes
+
+Follow-up requests to a non-empty circuit produce a review, not an immediate edit.
+
+- Added, removed and changed parts are marked by icon and label as well as colour.
+- A list shows each change with old and new values. It is built from the changes themselves; the AI's explanation is shown separately.
+- Each change can be switched on or off. Changes that depend on each other switch together, with a note saying why.
+- Accepting applies the selection to the draft as one undo step.
+- The canvas is read-only from sending the request until the review is finished or cancelled, so a proposal can never be out of date.
+
+### 3.6 Saving and history
+
+- **Save** creates a numbered revision. Nothing from the AI is saved without it.
+- The unsaved draft is also kept in browser storage, to survive a reload.
+- Two revisions can be compared in the same diff view. Restoring one creates a new revision.
+- If another tab saved first, the user can save as a new project or discard their draft.
+
+### 3.7 Export
+
+Download as a SPICE netlist or as TallCircuit JSON.
+
+## 4. Circuit model
+
+### 4.1 Structure
+
+A circuit describes **connections**. Where things are drawn is stored separately.
+
+```ts
+type Circuit = {
+  schemaVersion: 1
+  components: Component[]
+  nets: { id: NetId; name?: string }[]
+}
+
+type Component = {
+  id: ComponentId
+  name: string                       // "R1"; unique within the circuit
+  terminals: { a: NetId; b: NetId }  // battery: a is positive
+  assumed?: boolean
+} & (
+  | { kind: 'battery'; volts: number }
+  | { kind: 'resistor'; ohms: number }
+  | { kind: 'lamp'; ratedVolts: number; ratedWatts: number }
+  | { kind: 'switch'; closed: boolean }
+)
+
+type Layout = Record<ComponentId | NetId, { x: number; y: number; rotation: 0 | 90 | 180 | 270 }>
+```
+
+A **net** is a set of terminals joined by wire. Everything on a net is at the same voltage.
+
+This model was chosen over storing SPICE text because it can be validated and diffed directly. SPICE is an export format. Mermaid has no built-in circuit diagram type.
+
+### 4.2 Wires on the canvas
+
+Wires are derived from nets, never stored:
+
+- Two terminals: one wire.
+- Three or more: a junction dot with a wire to each terminal.
+- One terminal: a visible loose end.
+
+Drawing a wire merges two nets. Deleting one splits its terminal off into a new net.
+
+### 4.3 Rules
+
+- Resistance, lamp ratings and battery voltage must be above zero and within configured limits.
+- A lamp is treated as a fixed resistor of (rated voltage)² / rated power. Real lamp resistance changes with temperature; the UI notes this.
+- At most 100 components.
+- Names are limited to 30 characters.
+
+### 4.4 Changes
+
+```ts
+type Change = { id: ChangeId; dependsOn: ChangeId[] } & (
+  | { kind: 'add'; component: Component }
+  | { kind: 'remove'; componentId: ComponentId }
+  | { kind: 'update'; componentId: ComponentId; before: Properties; after: Properties }
+  | { kind: 'rewire'; componentId: ComponentId; terminal: 'a' | 'b'; from: NetId; to: NetId }
+)
+```
+
+`Properties` means values, name and switch state, not connections.
+
+Pure functions, shared by browser and server:
+
+- `diff(before, after)` → changes
+- `applyChanges(circuit, changes)` → circuit or errors
+- `validate(circuit)` → problems
+- `solve(circuit)` → results or errors
+- `toSpice(circuit)` → text
+
+Applying every change from `diff(a, b)` to `a` must give a circuit equivalent to `b`.
+
+## 5. Solver
+
+### 5.1 Method
+
+**Modified nodal analysis**, which works for any connected arrangement of the supported parts:
+
+1. Leave out open switches.
+2. Split the circuit into connected groups and pick one net in each as 0 V: a battery's negative side if there is one.
+3. For every other net, write Kirchhoff's current law: the currents flowing out add up to zero.
+4. For every battery and closed switch, add its current as an unknown and fix the voltage across it (0 V for a switch).
+5. Solve the linear equations by Gaussian elimination with partial pivoting.
+6. Calculate each part's results from the net voltages.
+
+| Result | Equation |
+|---|---|
+| Voltage across a part | V = V_a − V_b |
+| Current, resistor or lamp | I = V / R |
+| Power, resistor or lamp | P = V · I |
+| Lamp glow | P / P_rated |
+| Total resistance, single battery | R_total = V_battery / I_battery |
+
+If the battery supplies no current, total resistance is shown as "open circuit".
+
+### 5.2 Assumptions
+
+Constant DC. Batteries, wires and switches are ideal, with no internal resistance. Resistance does not change with temperature.
+
+### 5.3 Situations to handle
+
+| Situation | Result |
+|---|---|
+| Battery terminals joined by wire or closed switches | Error: short circuit |
+| Ideal batteries in parallel with different voltages | Error: conflicting sources |
+| Loop made only of batteries and closed switches with no unique answer | Error: current cannot be determined |
+| Part with a loose end | Solved, with zero current and a warning |
+| Voltage across an open switch between separate groups | "Undefined", not zero |
+| No battery | Solved, all zero, with a notice |
+
+Detect these from the circuit structure where possible, so the message can name parts. A near-singular matrix is the fallback. Never show `NaN` or infinity.
+
+### 5.4 Checks after every solve
+
+- Currents at every net add up to zero.
+- Power supplied equals power used. A battery being charged counts as using power.
+
+Both use a relative tolerance. A failure is reported as an internal error, not shown as a result.
+
+## 6. Rendering
+
+| Job | Tool |
+|---|---|
+| Canvas: pan, zoom, drag, select, connect | React Flow 12 (`@xyflow/react`) |
+| Part symbols | SVG React components used as custom nodes |
+| Wires | Custom right-angled edges |
+| Automatic positions and wire routes | `elkjs`, in a web worker, loaded when first needed |
+
+`elkjs` receives part sizes, terminals as fixed ports, and connections. It returns coordinates and draws nothing. Its wire route is used until a connected part is moved, after which the edge is routed simply between its ends.
+
+Parts added by an accepted change are placed near what they connect to; existing parts stay put.
+
+Parts are drawn vertically, with the positive side of the first battery at the top, so current generally flows down the page. The first battery is on the left and other parts keep the order in which they were described.
+
+Automated tests check every example circuit: no overlapping parts, no wires through parts, no wires of different nets drawn on top of each other, and every terminal connected.
+
+## 7. AI
+
+### 7.1 Role
+
+The AI converts language into parts and connections. It does not calculate results, choose coordinates or save anything.
+
+| Tool | Used when | Effect |
+|---|---|---|
+| `create_circuit` | The draft is empty | Returns a circuit, opened as a draft |
+| `propose_changes` | The draft has parts | Returns the edited circuit; the app calculates the diff for review |
+
+- Inputs are checked with zod, then by `validate`. Errors go back to the model so it can correct itself, within a step limit.
+- In tool input, parts and nets are referred to by name. The server assigns IDs and keeps those of existing parts.
+- Tool choice is `auto`, because Claude Sonnet 5.6 rejects forced tool calls. A reply without a tool call is shown as a question or explanation.
+- Text and progress stream to the chat, and the request can be cancelled.
+
+### 7.2 Model
+
+Claude Haiku 5.5 (`claude-haiku-5-5`), set by `AI_MODEL`. Move to Claude Sonnet 5.6 (`claude-sonnet-5-6`), at 20 times the token price, only if the evaluation shows a need.
+
+### 7.3 Limits
+
+Configurable starting values:
+
+| Limit | Value |
+|---|---|
+| Message length | 2,000 characters |
+| Model steps per request | 4 |
+| Requests at once per user | 1 |
+| Guest requests per day | 10 |
+| Signed-in requests per day | 40 |
+| Requests per IP address per day | 40 |
+| Whole-site spend per day | $0.25 |
+
+- Cost is reserved before each call and corrected afterwards, so parallel requests cannot pass the cap.
+- Output tokens per step are capped.
+- The Anthropic account has a small prepaid balance with auto-reload off.
+- Over the limit, live AI is switched off with an explanation. Recorded examples, editing and solving keep working.
+
+At $0.10 per million input tokens and $0.50 per million output tokens, a request using 5,000 in and 1,500 out costs about $0.00125, or roughly 200 requests a day within the cap. Replace this estimate with measured usage.
+
+### 7.4 Evaluation
+
+Twenty prompts with expected outcomes: simple and nested circuits, the bridge, follow-up edits, missing values, contradictions and unsupported parts.
+
+Circuits are compared by **parts, values and connections**, ignoring IDs, names, positions and which way round a resistor is. This is a graph-matching check and needs no human or AI judge.
+
+The evaluation calls the paid API, so it is run by hand. Record pass rate, steps, tokens and time per model. Haiku stays if it passes at least 18 of 20 and gets examples 2.1 and 2.2 right five times out of five.
+
+## 8. Architecture
+
+### 8.1 Stack
+
+| Area | Choice |
+|---|---|
+| Framework | TanStack Start, React, TypeScript (strict) |
+| Client state | zustand |
+| Tables | TanStack Table |
+| Validation | zod |
+| Database | PostgreSQL, Drizzle |
+| Auth | Better Auth |
+| AI | Vercel AI SDK with `@ai-sdk/anthropic` |
+| Styling | Plain CSS with design tokens; dark and light themes |
+| Tests | Vitest, PGlite, Playwright |
+| Tooling | pnpm, ESLint, GitHub Actions |
+
+Pin versions at scaffolding, after checking current documentation.
+
+### 8.2 Layout
+
+A light hexagonal structure: business rules do not depend on the framework, database or AI provider.
+
+```
+src/
+  domain/          # circuit, changes, validation, solver, units, SPICE
+  application/     # use cases and ports
+  adapters/        # drizzle/, anthropic/, recorded/, in-memory/
+  server/          # config, wiring, auth, server functions
+  routes/          # pages, loaders, HTTP endpoints
+  features/        # React: canvas, chat, review, results, history
+```
+
+- `domain` imports from no other folder. `application` imports only `domain`.
+- `routes` and `features` never import `adapters` or the server wiring.
+- ESLint enforces these rules.
+- Ports: `CircuitRepository`, `CircuitAssistant`, `UsageBudget`. The solver is pure code and is called directly.
+- Server functions validate input, identify the user, call a use case and map the result.
+- React Flow types stay in `features/canvas`.
+
+### 8.3 Routes
+
+| Route | Purpose | Rendering |
+|---|---|---|
+| `/` | Prompt box and examples | Full SSR |
+| `/projects` | Project list | Full SSR |
+| `/projects/$projectId` | Editor, chat, results | Data loaded on the server, canvas rendered in the browser |
+| `/projects/$projectId/history` | Revisions and comparison | Full SSR, slower data streamed |
+| `/api/chat` | AI responses | Server only |
+| `/api/auth/*` | Better Auth | Server only |
+| `/api/health` | Health check | Server only |
+
+Search params are validated and hold linkable view state, such as compared revisions and the selected part. Loaders can run in the browser, so they reach the database only through server functions. Every server function and endpoint checks ownership itself.
+
+### 8.4 State and data
+
+| State | Lives in |
+|---|---|
+| Saved projects and revisions | Postgres |
+| Draft, undo history, open review | zustand, with the draft copied to browser storage |
+| Linkable view state | URL |
+| Results | Calculated in the browser, never saved |
+
+The chat request carries the current draft, which the server validates like any other untrusted input.
+
+Besides Better Auth's own tables:
+
+| Table | Contents |
+|---|---|
+| `projects` | Owner, name, current revision |
+| `revisions` | Project, number, circuit, layout, author, time |
+| `chat_messages` | Project, role, content, time |
+| `ai_usage` | User, hashed IP address, model, tokens, cost, time |
+
+Revisions are never edited. Saving checks the expected current revision in the same transaction. Stored JSON is validated when read.
+
+## 9. Security and privacy
+
+### 9.1 Prompt injection
+
+Assume the model can be manipulated, by chat text or by text inside a circuit such as a part name.
+
+| Risk | Control |
+|---|---|
+| Unwanted changes | AI output only reaches a draft or a review; saving is a user action |
+| Access to other projects | Tools accept no user or project IDs; the server takes them from the session and checks ownership |
+| Invalid or extreme values | Schema and domain validation |
+| Misleading explanation | The review list is built from the real changes |
+| Use as a free chatbot | Limits in 7.3 |
+| Hostile output | Plain text or sanitised Markdown; no raw HTML or remote images |
+| Prompt leak | The system prompt contains no secrets |
+
+Circuits are passed to the model as JSON labelled untrusted. This helps but is not a security boundary.
+
+### 9.2 Accounts
+
+- Guest access by default. GitHub and Google sign-in are offered for keeping work. No passwords or email.
+- When a guest signs in, their projects and usage move to the account before the guest user is deleted.
+- Guests who never sign in are deleted with their data after 30 days.
+
+### 9.3 Secrets and personal data
+
+- Server configuration is validated at startup. Secrets never use the `VITE_` prefix, which would expose them to the browser.
+- `.env` is ignored by Git; `.env.example` lists names only.
+- Local and production use separate Anthropic keys and OAuth apps.
+- IP addresses are stored as keyed hashes for 7 days. The forwarded address is trusted only from the reverse proxy.
+- The chat states that messages and the circuit are sent to Anthropic.
+
+## 10. Deployment
+
+- One small Hetzner server (CX23 or CAX11) running Coolify, the app and Postgres.
+- GitHub Actions tests, builds the image for the server's architecture and publishes it to GHCR. Coolify pulls it.
+- Runtime secrets are set in Coolify, never as Docker build arguments.
+- Migrations run before the new version starts.
+- Postgres is not public. Backups go off the server daily, and a restore is tested before launch.
+- Coolify uses two-factor sign-in; SSH accepts keys only.
+
+## 11. Quality
+
+| Level | Covers |
+|---|---|
+| Unit | Worked examples, every case in 5.3, units, validation, SPICE export |
+| Property-based | Random circuits obey the checks in 5.4; diff and apply round-trip |
+| Reference | A set of circuits exported to SPICE and compared with **ngspice** in CI |
+| Integration | Repositories, simultaneous saves, guest sign-in, budget reservation |
+| Fake model | Invalid circuits, unknown parts, endless retries, no tool call, hostile names |
+| End-to-end | Describe, edit, solve, review, save, restore; both themes |
+
+CI never calls a paid model.
+
+**Accessibility:** a component list and the results table give non-visual access to the circuit. Lamp state is given as text as well as glow. Review works fully by keyboard. Contrast meets WCAG 2.2 AA.
+
+**Performance:** dragging stays smooth with 100 parts on a typical laptop, confirmed by a recorded profile.
+
+## 12. Build order
+
+| Step | Delivers | Done when |
+|---|---|---|
+| 1. Layout test | Scaffold, symbols, five hard-coded circuits laid out by `elkjs`, including the bridge | The layout tests pass and each circuit is readable |
+| 2. Solver | Circuit model, validation, solver, SPICE export | Worked examples and ngspice comparisons pass |
+| 3. Editor | Editing, undo, results on the canvas and in the table, browser storage | Example 2.1 can be built by hand and solved |
+| 4. AI creation | Chat endpoint, `create_circuit`, evaluation; local only | Creation prompts in the evaluation pass |
+| 5. Accounts and saving | Postgres, guests, projects, revisions, history | Work is kept, and users cannot open each other's projects |
+| 6. Review | `propose_changes`, diff view, partial acceptance | Example 2.2 works, including accepting only one change |
+| 7. Launch | Limits, recorded examples, sign-in, deployment, backups | The public demo is safe to leave unattended |
+| 8. Finish | Accessibility, performance, README, video | A stranger completes the flow without help |
+
+The live AI endpoint is not public before step 7. If scope must shrink, cut revision comparison, then rotation, then JSON export. Keep review.
+
+## 13. Open decisions
+
+| Question | Current choice |
+|---|---|
+| Missing values | Assume and mark, rather than ask |
+| Canvas during AI requests and review | Read-only |
+| Site-wide AI cap | $0.25 per day |
+| Guest data retention | 30 days |
+| Code licence | MIT |
