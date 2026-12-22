@@ -340,7 +340,7 @@ Configurable starting values:
 - The Anthropic account has a small prepaid balance with auto-reload off.
 - Over the limit, live AI is switched off with an explanation. Recorded examples, editing and solving keep working.
 
-At $0.10 per million input tokens and $0.50 per million output tokens, a request using 5,000 in and 1,500 out costs about $0.00125, or roughly 200 requests a day within the cap. Replace this estimate with measured usage.
+At $0.10 per million input tokens and $0.50 per million output tokens, creating a circuit costs about $0.0007 (measured with Haiku 5.5: on average 4,700 tokens in and 500 out). That is roughly 350 requests a day within the cap. Follow-up changes will cost more, because the current circuit is sent too; measure them when they exist.
 
 ### 7.4 Evaluation
 
