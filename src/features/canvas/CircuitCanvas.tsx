@@ -4,7 +4,7 @@ import {
   Background, BackgroundVariant, ConnectionLineType, ConnectionMode, getViewportForBounds, Panel, ReactFlow, useReactFlow, ViewportPortal,
   type Connection, type EdgeChange, type NodeChange,
 } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { ComponentId, PartKind, Terminal } from '#/domain/circuit'
 import { boundsOf, GRID, junctionsOf, type CircuitDocument } from '#/domain/document'
 import { dropParts } from '#/domain/insert'
@@ -64,11 +64,21 @@ export const CircuitCanvas = ({
   const actions = useMemo(() => (editable ? { setValue: onSetValue } : null), [editable, onSetValue])
 
   // React Flow's own "fit view" knows only the size of the symbols, so it would cut off labels.
+  const isMovedByUser = useRef(false)
   const fit = useCallback(() => {
+    isMovedByUser.current = false
     const bounds = boundsOf(document)
     const size = container.current?.getBoundingClientRect()
     if (bounds && size) void setViewport(getViewportForBounds(bounds, size.width, size.height, ZOOM.min, ZOOM.max, FIT_PADDING))
   }, [document, setViewport])
+  // Keeps the circuit in view when the space for it changes, unless the user has chosen their own view.
+  const refit = useEffectEvent(() => { if (!isMovedByUser.current) fit() })
+  useEffect(() => {
+    if (!container.current) return undefined
+    const observer = new ResizeObserver(() => { refit() })
+    observer.observe(container.current)
+    return () => { observer.disconnect() }
+  }, [])
   const fitted = useRef(0)
   useEffect(() => {
     if (fitRequest === fitted.current) return
@@ -127,6 +137,8 @@ export const CircuitCanvas = ({
         zoomOnDoubleClick={false}
         minZoom={ZOOM.min}
         onInit={fit}
+        // The event is missing when the app moves the view.
+        onMoveStart={(event) => { if (event) isMovedByUser.current = true }}
       >
         <Background variant={BackgroundVariant.Lines} gap={2 * GRID} />
         <ViewportPortal>

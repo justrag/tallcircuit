@@ -1,0 +1,33 @@
+.describe {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 60%;
+  padding: 0.75rem max(1rem, 50% - 20rem);
+  border-top: 1px solid var(--line);
+}
+.describe-messages { overflow-y: auto; }
+.describe-messages:empty { display: none; }
+.describe-messages p { margin: 0 0 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.describe-messages p:last-child { margin: 0; }
+.describe-messages [data-role='user'], .describe-status { color: var(--text-soft); }
+.describe-error { color: var(--red); font-weight: 550; }
+.describe > button { justify-self: end; }
+
+.describe-form label { font-weight: 700; }
+.describe-form > div { display: flex; align-items: end; gap: 0.5rem; margin-top: 0.25rem; }
+.describe-form textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--canvas);
+  resize: vertical;
+}
+.describe-form textarea::placeholder { color: var(--text-soft); opacity: 1; }
+.describe button, .describe-form button { padding: 0.5rem 1rem; border: 1px solid var(--ink); border-radius: 6px; background: none; cursor: pointer; }
+.describe-form button.primary { border: 1px solid var(--ink); font-weight: 700; color: var(--on-ink); background: var(--ink); }
+.describe-form button:disabled { opacity: 0.45; cursor: default; }
+.describe-hint { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--text-soft); }

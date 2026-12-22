@@ -8,10 +8,10 @@ const parts: readonly { readonly label: string; readonly part: PartKind }[] = [
   { label: 'Switch', part: { kind: 'switch', closed: false } },
 ]
 
-export const Palette = ({ onAdd }: { readonly onAdd: (kind: PartKind['kind']) => void }) => (
+export const Palette = ({ onAdd, isDisabled = false }: { readonly onAdd: (kind: PartKind['kind']) => void; readonly isDisabled?: boolean }) => (
   <div className="palette" role="group" aria-label="Add a part">
     {parts.map(({ label, part }) => (
-      <button key={part.kind} type="button" onClick={() => { onAdd(part.kind) }} aria-label={`Add ${label.toLowerCase()}`}>
+      <button key={part.kind} type="button" disabled={isDisabled} onClick={() => { onAdd(part.kind) }} aria-label={`Add ${label.toLowerCase()}`}>
         <PartSymbol part={part} />
         <span>{label}</span>
       </button>

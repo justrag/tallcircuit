@@ -180,6 +180,22 @@ describe('random circuits', () => {
     )
   })
 
+  test('almost equal batteries working against each other are not mistaken for a fault', async () => {
+    const opposed = (volts: number, difference: number, ohms: number) =>
+      circuitFrom([
+        battery('V1', volts, 'p', 's'), battery('V2', volts * (1 + difference), 't', 's'),
+        resistor('R1', ohms, 'p', 'u'), resistor('R2', ohms, 'u', 't'),
+      ])
+    expect(solve(opposed(1, 9.2155e-12, 1)).ok).toBe(true)
+    const exponent = (min: number, max: number) => fc.double({ min, max, noNaN: true }).map((power) => 10 ** power)
+    await fc.assert(
+      fc.property(exponent(-2, 2.9), exponent(-16, -3), exponent(-0.9, 7.9), (volts, difference, ohms) => {
+        expect(solve(opposed(volts, difference, ohms)).ok).toBe(true)
+      }),
+      { numRuns: 3000 },
+    )
+  })
+
   test('swapping a resistor’s ends reverses its current and changes nothing else', async () => {
     await fc.assert(
       fc.property(anyCircuit, (circuit) => {

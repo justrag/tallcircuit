@@ -50,7 +50,7 @@ These are test fixtures. Values are rounded for display.
 
 ### 2.1 Series and parallel
 
-> "A 9 V battery, a 100 Ω resistor, then 220 Ω and 330 Ω in parallel."
+> "A 9 V battery, a 100 ohm resistor, then 220 ohm and 330 ohm in parallel."
 
 | Part | Voltage | Current | Power |
 |---|---:|---:|---:|
@@ -63,7 +63,7 @@ These are test fixtures. Values are rounded for display.
 
 Starting from example 2.1:
 
-> "Put a switch in the 330 Ω branch and make the battery 12 V."
+> "Put a switch in the 330 ohm branch and make the battery 12 V."
 
 The review shows one changed value, one new part and the affected wires. With both changes accepted:
 
@@ -108,6 +108,7 @@ The landing page has a prompt box and a few example descriptions. Submitting cre
 
 ### 3.2 Creating a circuit
 
+- The user describes the circuit in a box on the landing page or below an empty canvas. The drawing is locked while the AI works, and the user can stop it.
 - The circuit opens as an **unsaved draft**, and generating it is a single undo step.
 - If a value is missing, the AI picks a sensible one and marks it **assumed**. The mark stays until the user edits or confirms the value.
 - If a lamp is described only by its resistance, the AI asks for its rated voltage and power.
@@ -117,7 +118,8 @@ The landing page has a prompt box and a few example descriptions. Submitting cre
 ### 3.3 Editing
 
 - Add, move, rotate, connect, rename and delete parts.
-- Edit values with units and prefixes: `4.7k`, `220 Ω`, `1.5 V`. Edit in the table, or double-click a value on the diagram.
+- Edit values with units and prefixes: `4.7k`, `220 ohm`, `1.5 V`. Edit in the table, or double-click a value on the diagram.
+- Everything can be typed on an ordinary keyboard. The app displays Ω and also accepts it, but its hints and sample descriptions use “ohm” and “k”. A value field shows what to type while it is being edited.
 - The results table is also the properties panel. Selecting a part selects its row, and the other way round.
 - Open and close switches by clicking them.
 - Undo/redo, multi-select, keyboard shortcuts.
@@ -278,7 +280,7 @@ Detect these from the circuit structure where possible, so the message can name 
 - Currents at every net add up to zero.
 - Power supplied equals power used. A battery being charged counts as using power.
 
-Both use a relative tolerance. A failure is reported as an internal error, not shown as a result.
+Both use a relative tolerance, plus an allowance for rounding. The allowance matters when batteries almost cancel out, because every current is then tiny. A failure is reported as an internal error, not shown as a result.
 
 ## 6. Rendering
 
@@ -346,7 +348,7 @@ Twenty prompts with expected outcomes: simple and nested circuits, the bridge, f
 
 Circuits are compared by **parts, values and connections**, ignoring IDs, names, positions and which way round a resistor is. This is a graph-matching check and needs no human or AI judge.
 
-The evaluation calls the paid API, so it is run by hand. Record pass rate, steps, tokens and time per model. Haiku stays if it passes at least 18 of 20 and gets examples 2.1 and 2.2 right five times out of five.
+The evaluation calls the paid API, so it is run by hand with `pnpm evaluate`. Automatic tests use a fake model and recorded Haiku answers instead. Record pass rate, steps, tokens and time per model. Haiku stays if it passes at least 18 of 20 and gets examples 2.1 and 2.2 right five times out of five.
 
 ## 8. Architecture
 

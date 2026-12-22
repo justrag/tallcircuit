@@ -1,18 +1,27 @@
+import { DefaultChatTransport } from 'ai'
 import { useEffect, useState } from 'react'
+import { CHAT_LIMITS } from '#/application/chat'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { Example } from '#/domain/examples'
+import type { AssistantMessage } from '#/server/chat'
 import { runElkInWorker } from '../canvas/elk'
 import { layoutCircuit } from '../canvas/layout'
+import { toChatMessages } from '../chat/useDescribe'
 import { loadDraft, saveDraft } from './draftStorage'
 import { Editor } from './Editor'
 import { createEditorStore, type EditorStore } from './store'
+
+const transport = new DefaultChatTransport<AssistantMessage>({
+  api: '/api/chat',
+  prepareSendMessagesRequest: ({ messages }) => ({ body: { messages: toChatMessages(messages).slice(-CHAT_LIMITS.messages) } }),
+})
 
 type State =
   | { readonly status: 'loading' | 'failed' }
   | { readonly status: 'ready'; readonly store: EditorStore; readonly original: CircuitDocument }
 
 /** Opens an example or an empty circuit, continuing from the draft in this browser if there is one. */
-export const EditorPage = ({ example }: { readonly example: Example | undefined }) => {
+export const EditorPage = ({ example, initialDescription }: { readonly example: Example | undefined; readonly initialDescription?: string | undefined }) => {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [storageFailed, setStorageFailed] = useState(false)
 
@@ -42,6 +51,6 @@ export const EditorPage = ({ example }: { readonly example: Example | undefined 
     case 'failed':
       return <p className="page-message" role="alert">The circuit could not be opened. Reload the page to try again.</p>
     case 'ready':
-      return <Editor store={state.store} original={state.original} title={example?.title ?? 'New circuit'} runElk={runElkInWorker} storageFailed={storageFailed} />
+      return <Editor store={state.store} original={state.original} title={example?.title ?? 'New circuit'} runElk={runElkInWorker} transport={transport} initialDescription={initialDescription} storageFailed={storageFailed} />
   }
 }

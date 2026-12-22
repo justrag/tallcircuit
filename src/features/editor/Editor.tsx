@@ -1,10 +1,14 @@
 import './editor.css'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { useRef, useState } from 'react'
-import type { PartKind } from '#/domain/circuit'
+import type { ChatTransport } from 'ai'
+import { useCallback, useRef, useState } from 'react'
+import type { Circuit, PartKind } from '#/domain/circuit'
 import type { CircuitDocument } from '#/domain/document'
+import type { AssistantMessage } from '#/server/chat'
 import { CircuitCanvas } from '../canvas/CircuitCanvas'
 import { layoutCircuit, type RunElk } from '../canvas/layout'
+import { DescribePanel } from '../chat/DescribePanel'
+import { useDescribe } from '../chat/useDescribe'
 import { EditorContext, useEditor, useEditorActions } from './EditorContext'
 import { Palette } from './Palette'
 import { ResultsTable } from './ResultsTable'
@@ -19,11 +23,14 @@ type Props = {
   /** What "Start over" goes back to. */
   readonly original: CircuitDocument
   readonly runElk: RunElk
+  readonly transport: ChatTransport<AssistantMessage>
+  /** A description to send to the AI as soon as the editor opens. */
+  readonly initialDescription?: string | undefined
   /** Shown when the browser will not store the draft. */
   readonly storageFailed?: boolean
 }
 
-const Workspace = ({ title, original, runElk, storageFailed = false }: Omit<Props, 'store'>) => {
+const Workspace = ({ title, original, runElk, transport, initialDescription, storageFailed = false }: Omit<Props, 'store'>) => {
   const actions = useEditorActions()
   const document = useEditor(({ history }) => history.present)
   const canUndo = useEditor(({ history }) => history.past.length > 0)
@@ -33,10 +40,18 @@ const Workspace = ({ title, original, runElk, storageFailed = false }: Omit<Prop
   const isCurrent = useEditor(isAnswerCurrent)
   const solution = useEditor(currentSolution)
   const fitRequest = useEditor((state) => state.fitRequest)
-  const editable = !useMediaQuery('(max-width: 47.99rem)')
+  const isWide = !useMediaQuery('(max-width: 47.99rem)')
   const [tidying, setTidying] = useState<'no' | 'yes' | 'failed'>('no')
   const { screenToFlowPosition } = useReactFlow()
   const canvas = useRef<HTMLDivElement>(null)
+  const draw = useCallback(
+    async (circuit: Circuit) => { actions.replace(await layoutCircuit(runElk, circuit)) },
+    [actions, runElk],
+  )
+  const describe = useDescribe({ transport, onCircuit: draw, initial: initialDescription })
+  // The circuit must not change while the AI or the layout is working on it.
+  const isLocked = tidying === 'yes' || describe.status !== 'idle'
+  const editable = isWide && !isLocked
   useShortcuts(actions, editable)
 
   const { components } = document.circuit
@@ -46,11 +61,8 @@ const Workspace = ({ title, original, runElk, storageFailed = false }: Omit<Prop
   }
   const tidy = () => {
     setTidying('yes')
-    layoutCircuit(runElk, document.circuit).then(
-      (next) => {
-        actions.replace(next)
-        setTidying('no')
-      },
+    draw(document.circuit).then(
+      () => { setTidying('no') },
       (error: unknown) => {
         console.error('Circuit layout failed', error)
         setTidying('failed')
@@ -59,30 +71,33 @@ const Workspace = ({ title, original, runElk, storageFailed = false }: Omit<Prop
   }
 
   return (
-    <div className="editor" data-editable={editable}>
+    <div className="editor" data-editable={isWide}>
       <header className="toolbar">
         <a href="/" className="toolbar-home">TallCircuit</a>
         <h1>{title}</h1>
-        {editable && (
+        {isWide && (
           <div className="toolbar-actions" role="group" aria-label="Edit">
-            <button type="button" onClick={actions.undo} disabled={!canUndo}>Undo</button>
-            <button type="button" onClick={actions.redo} disabled={!canRedo}>Redo</button>
-            <button type="button" onClick={actions.rotateSelection} disabled={selection.parts.length === 0}>Rotate</button>
-            <button type="button" onClick={actions.deleteSelection} disabled={selection.parts.length + selection.wires.length === 0}>Delete</button>
-            <button type="button" onClick={tidy} disabled={tidying === 'yes' || components.length === 0}>Tidy up</button>
-            <button type="button" onClick={() => { actions.replace(original) }} disabled={document === original}>Start over</button>
+            <button type="button" onClick={actions.undo} disabled={!canUndo || isLocked}>Undo</button>
+            <button type="button" onClick={actions.redo} disabled={!canRedo || isLocked}>Redo</button>
+            <button type="button" onClick={actions.rotateSelection} disabled={selection.parts.length === 0 || isLocked}>Rotate</button>
+            <button type="button" onClick={actions.deleteSelection} disabled={selection.parts.length + selection.wires.length === 0 || isLocked}>Delete</button>
+            <button type="button" onClick={tidy} disabled={components.length === 0 || isLocked}>Tidy up</button>
+            <button type="button" onClick={() => { actions.replace(original) }} disabled={document === original || isLocked}>Start over</button>
           </div>
         )}
         <button type="button" className="solve" onClick={actions.solve} disabled={components.length === 0}>Solve</button>
       </header>
-      {editable && <Palette onAdd={add} />}
+      {isWide && <Palette onAdd={add} isDisabled={isLocked} />}
       <main className="editor-canvas" ref={canvas}>
         <CircuitCanvas
           document={document} selection={selection} results={solution?.parts} label={`Diagram: ${title}`}
-          // The circuit must not change while a new layout for it is being calculated.
-          editable={editable && tidying !== 'yes'} fitRequest={fitRequest}
+          editable={editable} fitRequest={fitRequest}
           onSelect={actions.select} onMove={actions.move} onConnect={actions.connect}
           onSetValue={actions.setValue} onToggleSwitch={actions.toggleSwitch}
+        />
+        <DescribePanel
+          messages={describe.messages} status={describe.status} error={describe.error} canDescribe={components.length === 0}
+          onSend={describe.send} onStop={describe.stop} onClose={describe.reset}
         />
       </main>
       <aside className="side" aria-label="Parts and results">
@@ -91,7 +106,7 @@ const Workspace = ({ title, original, runElk, storageFailed = false }: Omit<Prop
         {storageFailed && <p className="problems" role="alert">This browser is not keeping your changes. They will be lost when you leave the page.</p>}
         {components.length > 0 && (
           <ResultsTable
-            components={components} results={solution?.parts} selected={selection.parts} editable={editable && tidying !== 'yes'}
+            components={components} results={solution?.parts} selected={selection.parts} editable={editable}
             onSelect={(id) => { actions.select({ parts: [id], wires: [] }) }} actions={actions}
           />
         )}

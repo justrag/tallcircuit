@@ -7,6 +7,7 @@
 - `pnpm dev`: app on http://localhost:3000
 - `pnpm check`: types, lint, and unit, story and end-to-end tests. Run before calling work finished.
 - `pnpm test`: unit tests only. `pnpm test:stories` and `pnpm test:e2e` run the others.
+- `pnpm evaluate`: sends prompts to the paid API. Run only when the user asks. Other tests must never call it; use `src/testing/fakeModel.ts`.
 - `pnpm storybook`: components on http://localhost:6006
 
 New components get a story. Stories run as browser tests, and accessibility problems fail them.

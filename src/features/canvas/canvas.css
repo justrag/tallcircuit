@@ -80,7 +80,7 @@
   background: var(--canvas);
 }
 .text-field input[aria-invalid='true'] { border-color: var(--red); outline-color: var(--red); }
-.text-field-error {
+.text-field-note {
   position: absolute;
   z-index: 5;
   top: calc(100% + 4px);
@@ -88,15 +88,16 @@
   width: max-content;
   max-width: 15rem;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--red);
+  border: 1px solid var(--line);
   border-radius: 4px;
   font-size: 0.8125rem;
   font-weight: 400;
   text-align: left;
   white-space: normal;
-  color: var(--red);
+  color: var(--text-soft);
   background: var(--canvas);
 }
+.text-field-note[data-error] { border-color: var(--red); color: var(--red); }
 
 @media (prefers-reduced-motion: reduce) {
   .switch-lever, .lamp-light, .glow { transition: none; }

@@ -1,14 +1,18 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { examples } from '#/domain/examples'
+import { DescribeForm } from '#/features/chat/DescribeForm'
+import '#/features/chat/chat.css'
 
 export const Route = createFileRoute('/')({ component: Home })
 
 function Home() {
+  const navigate = useNavigate()
   return (
     <main className="home">
       <h1>TallCircuit</h1>
-      <p>Draw a circuit, then see every voltage, current and power.</p>
-      <Link to="/edit" className="home-new">Start with an empty circuit</Link>
+      <p>Describe a circuit, then see every voltage, current and power.</p>
+      <DescribeForm label="Describe your circuit" onSend={(description) => { void navigate({ to: '/edit', state: { description } }) }} />
+      <p><Link to="/edit">Start with an empty circuit</Link></p>
       <h2>Or open an example</h2>
       <ul>
         {examples.map(({ id, title, description }) => (

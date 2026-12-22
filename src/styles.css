@@ -37,4 +37,3 @@ button, input { font: inherit; color: inherit; }
 .home li { padding-block: 0.875rem; border-bottom: 1px solid var(--line); }
 .home li p { margin: 0.125rem 0 0; color: var(--text-soft); }
 .home a { color: var(--ink); font-weight: 600; }
-.home .home-new { display: inline-block; padding: 0.625rem 1rem; border-radius: 6px; color: var(--on-ink); background: var(--ink); text-decoration: none; }

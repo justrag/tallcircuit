@@ -1,15 +1,23 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { ChatTransport } from 'ai'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
+import type { AssistantMessage } from '#/server/chat'
 import { exampleDocument } from '#/testing/documents'
 import { runElkInWorker } from '../canvas/elk'
 import { Editor } from './Editor'
 import { createEditorStore } from './store'
 
+/** Stories never call the AI. */
+const transport: ChatTransport<AssistantMessage> = {
+  sendMessages: () => Promise.reject(new Error('AI is not set up here.')),
+  reconnectToStream: () => Promise.resolve(null),
+}
+
 const EditorFor = ({ document, title }: { document: CircuitDocument; title: string }) => {
   const [store] = useState(() => createEditorStore(document))
-  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} />
+  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={transport} />
 }
 
 const meta = {

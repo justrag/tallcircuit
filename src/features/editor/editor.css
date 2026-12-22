@@ -16,11 +16,13 @@
 
 .palette { grid-area: palette; display: grid; align-content: start; padding: 0.5rem; border-right: 1px solid var(--line); overflow-y: auto; }
 .palette button { display: grid; justify-items: center; padding: 0.5rem; border: 0; border-radius: 6px; font-size: 0.8125rem; background: none; cursor: pointer; }
-.palette button:hover { background: var(--selected); }
+.palette button:disabled { opacity: 0.45; cursor: default; }
+.palette button:hover:enabled { background: var(--selected); }
 .palette .symbol { width: 40px; height: 60px; }
 .palette .symbol-contact { fill: var(--panel); }
 
-.editor-canvas { grid-area: canvas; position: relative; min-height: 0; }
+.editor-canvas { grid-area: canvas; display: flex; flex-direction: column; min-height: 0; }
+.editor-canvas .canvas { flex: 1; min-height: 0; }
 
 .side { grid-area: side; padding: 1rem; border-left: 1px solid var(--line); overflow: auto; }
 .status { min-height: 3rem; }
@@ -52,6 +54,10 @@
 }
 
 @media (max-width: 47.99rem) {
-  .editor { grid-template: 'toolbar' auto 'canvas' 55dvh 'side' auto / minmax(0, 1fr); height: auto; }
+  .editor { grid-template: 'toolbar' auto 'canvas' auto 'side' auto / minmax(0, 1fr); height: auto; }
+  .editor-canvas { min-height: auto; }
+  /* React Flow sets its own height on the element. */
+  .editor-canvas .canvas { flex: none; height: 55dvh !important; }
+  .editor-canvas .describe { max-height: none; }
   .palette { display: none; }
 }

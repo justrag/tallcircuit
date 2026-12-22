@@ -24,11 +24,19 @@ export const parseQuantity = (text: string, unit: keyof typeof UNITS): number | 
 const range = ({ min, max }: { readonly min: number; readonly max: number }, unit: string) =>
   `from ${formatQuantity(min, unit)} to ${formatQuantity(max, unit)}`
 
+/** Examples of what to type. They use only characters found on every keyboard, so "ohm" rather than Ω. */
+export const TYPING_EXAMPLES: Record<PartKind['kind'], string> = {
+  battery: '9 V or 1.5',
+  resistor: '220 ohm or 4.7k',
+  lamp: '12 V, 6 W',
+  switch: 'open or closed',
+}
+
 const HINTS: Record<PartKind['kind'], string> = {
-  battery: `Enter a voltage ${range(LIMITS.volts, 'V')}, such as 9 V.`,
-  resistor: `Enter a resistance ${range(LIMITS.ohms, 'Ω')}, such as 4.7k.`,
-  lamp: 'Enter the rated voltage and power, such as 12 V, 6 W.',
-  switch: 'Enter open or closed.',
+  battery: `Enter a voltage ${range(LIMITS.volts, 'V')}, such as ${TYPING_EXAMPLES.battery}.`,
+  resistor: `Enter a resistance ${range(LIMITS.ohms, 'ohm')}, such as ${TYPING_EXAMPLES.resistor}.`,
+  lamp: `Enter the rated voltage and power, such as ${TYPING_EXAMPLES.lamp}.`,
+  switch: `Enter ${TYPING_EXAMPLES.switch}.`,
 }
 
 const read = (kind: PartKind['kind'], text: string): PartKind | undefined => {

@@ -20,6 +20,14 @@ const type = async (canvasElement: HTMLElement, text: string) => {
 }
 
 export const Default: Story = {}
+export const ShowsWhatToType: Story = {
+  args: { hint: 'Type 220 ohm or 4.7k' },
+  play: async ({ canvasElement }) => {
+    const input = within(canvasElement).getByRole('textbox', { name: 'Value of R1' })
+    await userEvent.click(input)
+    await expect(input).toHaveAccessibleDescription('Type 220 ohm or 4.7k')
+  },
+}
 export const AppliesOnEnter: Story = {
   play: async ({ canvasElement, args }) => {
     await type(canvasElement, '4.7k{Enter}')
@@ -30,7 +38,7 @@ export const ExplainsAnInvalidValue: Story = {
   play: async ({ canvasElement, args }) => {
     const input = await type(canvasElement, 'lots{Enter}')
     await expect(input).toBeInvalid()
-    await expect(input).toHaveAccessibleDescription(/such as 4\.7k/)
+    await expect(input).toHaveAccessibleDescription(/such as 220 ohm or 4\.7k/)
     await expect(args.onChange).not.toHaveBeenCalled()
   },
 }

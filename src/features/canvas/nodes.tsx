@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { symbolSize } from '#/domain/document'
 import { describeValue, formatQuantity } from '#/domain/format'
 import { toSvgPath } from '#/domain/geometry'
-import { parseValue } from '#/domain/parse'
+import { parseValue, TYPING_EXAMPLES } from '#/domain/parse'
 import { glowOf } from '#/domain/solve'
 import { useCanvasActions } from './CanvasActions'
 import { PartSymbol } from './PartSymbol'
@@ -30,7 +30,7 @@ const Part = ({ data: { component, rotation, result, loose }, selected }: NodePr
           <TextField
             autoFocus
             label={`Value of ${component.name}`}
-            text={describeValue(component)}
+            text={describeValue(component)} hint={`Type ${TYPING_EXAMPLES[component.kind]}`}
             parse={(text) => parseValue(component.kind, text)}
             onChange={(value) => { actions.setValue(component.id, value) }}
             onDone={() => { setEditing(false) }}

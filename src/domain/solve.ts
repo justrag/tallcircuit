@@ -103,15 +103,20 @@ const resultsFor = (
 /** Checks the answer against physics, without relying on how it was calculated. */
 const isBalanced = (circuit: Circuit, results: ReadonlyMap<ComponentId, PartResult>): boolean => {
   const ampsOf = ({ id }: Component) => results.get(id)?.amps ?? NaN
-  const balances = (values: readonly number[], largest: number) =>
-    Math.abs(sum(values)) <= TOLERANCE * largest
+  const totalVolts = sum(batteriesIn(circuit).map(({ volts }) => volts))
+  const conductance = sum(circuit.components.map((part) => 1 / (resistanceOf(part) ?? Infinity)))
+  // Voltages are rounded, so currents can be off by about this much even when they should be zero.
+  // This matters when batteries almost cancel out and every current is tiny.
+  const roundingAmps = NOISE * totalVolts * conductance
+  const balances = (values: readonly number[], largest: number, rounding: number) =>
+    Math.abs(sum(values)) <= TOLERANCE * largest + rounding
 
   const largestCurrent = Math.max(0, ...circuit.components.map((part) => Math.abs(ampsOf(part))))
   const watts = [...results.values()].map((result) => result.watts)
   return (
     circuit.nets.every(({ id }) =>
-      balances(circuit.components.map((part) => directionAt(part, id) * ampsOf(part)), largestCurrent),
-    ) && balances(watts, sum(watts.map(Math.abs)))
+      balances(circuit.components.map((part) => directionAt(part, id) * ampsOf(part)), largestCurrent, roundingAmps),
+    ) && balances(watts, sum(watts.map(Math.abs)), roundingAmps * totalVolts)
   )
 }
 

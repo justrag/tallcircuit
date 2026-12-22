@@ -5,7 +5,7 @@ import type { EditorState } from './store'
 type Props = { readonly answer: EditorState['answer']; readonly isCurrent: boolean; readonly isEmpty: boolean }
 
 const Message = ({ answer, isCurrent, isEmpty }: Props) => {
-  if (isEmpty) return <p>Add a battery and some parts, then drag between their ends to connect them.</p>
+  if (isEmpty) return <p>Describe a circuit in words, or add parts and connect them yourself.</p>
   if (!answer) return <p>Select Solve to calculate every voltage, current and power.</p>
   if (!isCurrent) return <p>The circuit has changed. Select Solve to update the results.</p>
   if (!answer.result.ok)

@@ -9,7 +9,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { tsconfigPaths: true },
-        test: { name: 'unit', include: ['src/**/*.test.ts'] },
+        test: { name: 'unit', include: ['src/**/*.test.ts', 'evaluation/**/*.test.ts'] },
       },
       {
         resolve: { tsconfigPaths: true },

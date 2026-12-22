@@ -10,13 +10,17 @@ type Props<Value> = {
   /** Called when editing ends, whether or not anything changed. */
   readonly onDone?: () => void
   readonly autoFocus?: boolean
+  /** Shown while editing: what can be typed here. */
+  readonly hint?: string
 }
 
 /** A text box that applies its value on Enter or when left, and restores the old one on Escape. */
-export const TextField = <Value,>({ label, text, parse, onChange, onDone, autoFocus = false }: Props<Value>) => {
+export const TextField = <Value,>({ label, text, parse, onChange, onDone, autoFocus = false, hint }: Props<Value>) => {
   const [draft, setDraft] = useState<string>()
   const [error, setError] = useState<string>()
-  const errorId = useId()
+  const [isFocused, setIsFocused] = useState(false)
+  const noteId = useId()
+  const showsHint = isFocused && hint !== undefined && error === undefined
 
   const close = () => {
     setDraft(undefined)
@@ -46,19 +50,26 @@ export const TextField = <Value,>({ label, text, parse, onChange, onDone, autoFo
         type="text"
         aria-label={label}
         aria-invalid={error !== undefined}
-        aria-describedby={error === undefined ? undefined : errorId}
+        aria-describedby={error !== undefined || showsHint ? noteId : undefined}
         autoComplete="off"
         spellCheck={false}
         value={draft ?? text}
         onChange={(event) => { setDraft(event.target.value) }}
-        onFocus={(event) => { event.target.select() }}
-        onBlur={apply}
+        onFocus={(event) => {
+          setIsFocused(true)
+          event.target.select()
+        }}
+        onBlur={() => {
+          setIsFocused(false)
+          apply()
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') apply()
           if (event.key === 'Escape') close()
         }}
       />
-      {error !== undefined && <span className="text-field-error" id={errorId} role="alert">{error}</span>}
+      {error !== undefined && <span className="text-field-note" data-error id={noteId} role="alert">{error}</span>}
+      {showsHint && <span className="text-field-note" id={noteId}>{hint}</span>}
     </span>
   )
 }

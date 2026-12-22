@@ -4,7 +4,7 @@ import {
 import { useMemo } from 'react'
 import type { Component, ComponentId, PartKind } from '#/domain/circuit'
 import { describeValue, formatQuantity } from '#/domain/format'
-import { parseValue } from '#/domain/parse'
+import { parseValue, TYPING_EXAMPLES } from '#/domain/parse'
 import { resistanceOf } from '#/domain/resistance'
 import { fail, succeed, type Result } from '#/domain/result'
 import type { PartResult } from '#/domain/solve'
@@ -65,7 +65,7 @@ const Value = ({ component, editable, actions }: { component: Component; editabl
     <>
       {editable ? (
         <TextField
-          label={`Value of ${component.name}`} text={text}
+          label={`Value of ${component.name}`} text={text} hint={`Type ${TYPING_EXAMPLES[component.kind]}`}
           parse={(input) => parseValue(component.kind, input)}
           onChange={(value) => { actions.setValue(component.id, value) }}
         />
