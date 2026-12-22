@@ -12,7 +12,7 @@ function Home() {
       <h1>TallCircuit</h1>
       <p>Describe a circuit, then see every voltage, current and power.</p>
       <DescribeForm label="Describe your circuit" onSend={(description) => { void navigate({ to: '/edit', state: { description } }) }} />
-      <p><Link to="/edit">Start with an empty circuit</Link></p>
+      <p className="home-links"><Link to="/edit">Start with an empty circuit</Link> <Link to="/projects">Your projects</Link></p>
       <h2>Or open an example</h2>
       <ul>
         {examples.map(({ id, title, description }) => (

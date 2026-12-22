@@ -26,6 +26,7 @@ button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.problems { color: var(--red); font-weight: 550; }
 .footnote { font-size: 0.875rem; color: var(--text-soft); }
 .page-message { display: grid; place-items: center; min-height: 100dvh; margin: 0; color: var(--text-soft); }
 
@@ -37,3 +38,4 @@ button, input { font: inherit; color: inherit; }
 .home li { padding-block: 0.875rem; border-bottom: 1px solid var(--line); }
 .home li p { margin: 0.125rem 0 0; color: var(--text-soft); }
 .home a { color: var(--ink); font-weight: 600; }
+.home-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }

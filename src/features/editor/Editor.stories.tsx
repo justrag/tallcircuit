@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatTransport } from 'ai'
 import { useState } from 'react'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { AssistantMessage } from '#/server/chat'
 import { exampleDocument } from '#/testing/documents'
 import { runElkInWorker } from '../canvas/elk'
-import { Editor } from './Editor'
+import { Editor, type Saving } from './Editor'
 import { createEditorStore } from './store'
 
 /** Stories never call the AI. */
@@ -15,11 +15,13 @@ const transport: ChatTransport<AssistantMessage> = {
   reconnectToStream: () => Promise.resolve(null),
 }
 
-type EditorForProps = { document: CircuitDocument; title: string; initialDescription?: string }
+type EditorForProps = { document: CircuitDocument; title: string; initialDescription?: string; saving?: Partial<Saving> }
 
-const EditorFor = ({ document, title, initialDescription }: EditorForProps) => {
+const notSaved: Saving = { saved: undefined, isBusy: false, isOutdated: false, error: undefined, onSave: fn(), onSaveCopy: fn(), onDiscard: fn(), onRename: fn() }
+
+const EditorFor = ({ document, title, initialDescription, saving }: EditorForProps) => {
   const [store] = useState(() => createEditorStore(document))
-  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={transport} initialDescription={initialDescription} />
+  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={transport} initialDescription={initialDescription} saving={{ ...notSaved, ...saving }} />
 }
 
 const meta = {
@@ -78,3 +80,41 @@ export const Bridge: Story = {
   play: async ({ canvasElement }) => { await solve(canvasElement) },
 }
 export const Chalkboard: Story = { ...SwitchChangesTheLamps, globals: { theme: 'dark' } }
+
+const project = { historyHref: '/projects/1/history' }
+
+export const NothingToSave: Story = {
+  args: { document: emptyDocument, title: 'New circuit' },
+  play: async ({ canvasElement }) => { await expect(within(canvasElement).getByRole('button', { name: 'Save' })).toBeDisabled() },
+}
+const savedDocument = exampleDocument('bridge')
+export const ProjectSaved: Story = {
+  args: { document: savedDocument, title: 'Bridge', saving: { ...project, saved: savedDocument, onSave: fn() } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Saved' })).toBeDisabled()
+    const value = canvas.getByRole('textbox', { name: 'Value of R5' })
+    await userEvent.clear(value)
+    await userEvent.type(value, '75{Enter}')
+    await expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await userEvent.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(args.saving?.onSave).toHaveBeenCalledOnce())
+    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+    await expect(canvas.getByRole('button', { name: 'Saved' })).toBeDisabled()
+  },
+}
+export const BeingSaved: Story = { args: { document: savedDocument, title: 'Bridge', saving: { ...project, isBusy: true } } }
+export const SavedInAnotherTab: Story = {
+  args: { document: savedDocument, title: 'Bridge', saving: { ...project, isOutdated: true, onSaveCopy: fn(), onDiscard: fn() } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Save mine as a new project' }))
+    await expect(args.saving?.onSaveCopy).toHaveBeenCalledOnce()
+    await userEvent.click(canvas.getByRole('button', { name: 'Discard mine and open the newer version' }))
+    await expect(args.saving?.onDiscard).toHaveBeenCalledOnce()
+  },
+}
+export const SavingFailed: Story = {
+  args: { document: savedDocument, title: 'Bridge', saving: { ...project, error: 'Projects are not available at the moment. Your unsaved changes are still in this browser.' } },
+}

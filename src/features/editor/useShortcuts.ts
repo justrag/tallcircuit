@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import type { EditorActions } from './store'
 
 const isTyping = (target: EventTarget | null) =>
@@ -18,8 +18,25 @@ const actionFor = (event: KeyboardEvent, actions: EditorActions): (() => void) |
   return undefined
 }
 
-/** Keyboard shortcuts for the whole editor. Text boxes keep their own keys. */
-export const useShortcuts = (actions: EditorActions, enabled: boolean) => {
+/**
+ * Keyboard shortcuts for the whole editor. Text boxes keep their own keys, except Ctrl+S,
+ * which would otherwise open the browser's own save window. `save` is undefined if there is nothing to save.
+ */
+export const useShortcuts = (actions: EditorActions, enabled: boolean, save: (() => void) | undefined) => {
+  // Reads the newest `save`, because applying typed text may be what makes saving possible.
+  const saveNow = useEffectEvent(() => { save?.() })
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      // Leaving a text box applies what was typed, so it is saved too.
+      if (event.target instanceof HTMLElement && isTyping(event.target)) event.target.blur()
+      setTimeout(saveNow)
+    }
+    window.addEventListener('keydown', handle)
+    return () => { window.removeEventListener('keydown', handle) }
+  }, [])
+
   useEffect(() => {
     if (!enabled) return undefined
     const handle = (event: KeyboardEvent) => {

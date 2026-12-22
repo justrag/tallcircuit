@@ -85,7 +85,7 @@ test('a small screen can solve but not edit', async ({ page }) => {
   await page.getByRole('button', { name: 'Solve' }).click()
   await expect(page.getByText('25% glow').first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add lamp' })).toHaveCount(0)
-  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: /^(Value|Name) of (?!this circuit)/ })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
 })
 

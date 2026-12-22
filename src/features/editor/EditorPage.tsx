@@ -1,20 +1,16 @@
-import { DefaultChatTransport } from 'ai'
+import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { CHAT_LIMITS } from '#/application/chat'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { Example } from '#/domain/examples'
-import type { AssistantMessage } from '#/server/chat'
+import { createProject } from '#/server/projects'
 import { runElkInWorker } from '../canvas/elk'
 import { layoutCircuit } from '../canvas/layout'
-import { toChatMessages } from '../chat/useDescribe'
-import { loadDraft, saveDraft } from './draftStorage'
+import { chatTransport } from '../chat/transport'
+import { keepSession } from '../projects/session'
+import { describeError, useRequest } from '../projects/useRequest'
+import { loadDraft, removeDraft, saveDraft } from './draftStorage'
 import { Editor } from './Editor'
 import { createEditorStore, type EditorStore } from './store'
-
-const transport = new DefaultChatTransport<AssistantMessage>({
-  api: '/api/chat',
-  prepareSendMessagesRequest: ({ messages }) => ({ body: { messages: toChatMessages(messages).slice(-CHAT_LIMITS.messages) } }),
-})
 
 type State =
   | { readonly status: 'loading' | 'failed' }
@@ -24,6 +20,10 @@ type State =
 export const EditorPage = ({ example, initialDescription }: { readonly example: Example | undefined; readonly initialDescription?: string | undefined }) => {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [storageFailed, setStorageFailed] = useState(false)
+  const [title, setTitle] = useState(example?.title ?? 'New circuit')
+  const { isBusy, error, run } = useRequest()
+  const navigate = useNavigate()
+  const draftName = example?.id ?? 'new'
 
   useEffect(() => {
     const name = example?.id ?? 'new'
@@ -45,12 +45,31 @@ export const EditorPage = ({ example, initialDescription }: { readonly example: 
     return () => { controller.abort() }
   }, [example])
 
+  /** Turns the draft into a project, and continues editing it there. */
+  const save = async (store: EditorStore) => {
+    const document = store.getState().history.present
+    const outcome = await run<string>(() => createProject({ data: { name: title, document } }))
+    if (!outcome.ok) return
+    keepSession(outcome.value, { store, revision: 1, saved: document })
+    await navigate({ to: '/projects/$projectId', params: { projectId: outcome.value }, replace: true })
+    removeDraft(window.localStorage, draftName)
+  }
+
   switch (state.status) {
     case 'loading':
       return <p className="page-message">Drawing the circuit…</p>
     case 'failed':
       return <p className="page-message" role="alert">The circuit could not be opened. Reload the page to try again.</p>
     case 'ready':
-      return <Editor store={state.store} original={state.original} title={example?.title ?? 'New circuit'} runElk={runElkInWorker} transport={transport} initialDescription={initialDescription} storageFailed={storageFailed} />
+      return (
+        <Editor
+          store={state.store} original={state.original} title={title} runElk={runElkInWorker} transport={chatTransport}
+          initialDescription={initialDescription} storageFailed={storageFailed}
+          saving={{
+            saved: undefined, isBusy, isOutdated: false, error: error && describeError(error),
+            onSave: () => { void save(state.store) }, onRename: setTitle,
+          }}
+        />
+      )
   }
 }

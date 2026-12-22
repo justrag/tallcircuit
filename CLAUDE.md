@@ -7,6 +7,8 @@
 - `pnpm dev`: app on http://localhost:3000
 - `pnpm check`: types, lint, and unit, story and end-to-end tests. Run before calling work finished.
 - `pnpm test`: unit tests only. `pnpm test:stories` and `pnpm test:e2e` run the others.
+- `pnpm db:start`, then `pnpm db:migrate`: local PostgreSQL in Docker, on port 5433. End-to-end tests need it.
+- `pnpm db:generate`: writes a migration after a change to `src/adapters/drizzle/schema.ts`. Never edit a migration that has been committed.
 - `pnpm evaluate`: sends prompts to the paid API. Run only when the user asks. Other tests must never call it; use `src/testing/fakeModel.ts`.
 - `pnpm storybook`: components on http://localhost:6006
 
@@ -26,6 +28,7 @@ New components get a story. Stories run as browser tests, and accessibility prob
 
 - Layers and allowed imports are defined in `eslint.config.js`.
 - React Flow types stay in `src/features/canvas`.
+- Every `ProjectRepository` operation takes the owner. A new one needs a test in `projectService.test.ts` that another user cannot use it.
 - Route loaders also run in the browser. Reach server-only code through server functions.
 
 ## Git

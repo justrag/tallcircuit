@@ -104,7 +104,7 @@ Each lamp is 24 Ω.
 
 ### 3.1 First visit
 
-The landing page has a prompt box and a few example descriptions. Submitting creates a guest session and a project, then opens the editor. Recorded examples open without calling the AI.
+The landing page has a prompt box and a few example descriptions. Submitting opens the editor. Recorded examples open without calling the AI.
 
 ### 3.2 Creating a circuit
 
@@ -151,8 +151,10 @@ Follow-up requests to a non-empty circuit produce a review, not an immediate edi
 
 ### 3.6 Saving and history
 
-- **Save** creates a numbered revision. Nothing from the AI is saved without it.
-- The unsaved draft is also kept in browser storage, to survive a reload.
+- **Save** creates a numbered revision, shown to users as a version. Nothing from the AI is saved without it.
+- The first save creates a guest account, if there is none, and the project. Trying the app creates nothing on the server.
+- The project list and the history page let users rename, delete, view and restore.
+- The unsaved draft is also kept in browser storage, with the revision it is based on, to survive a reload.
 - Two revisions can be compared in the same diff view. Restoring one creates a new revision.
 - If another tab saved first, the user can save as a new project or discard their draft.
 
@@ -422,11 +424,11 @@ Besides Better Auth's own tables:
 | Table | Contents |
 |---|---|
 | `projects` | Owner, name, current revision |
-| `revisions` | Project, number, circuit, placement, author, time |
+| `revisions` | Project, number, circuit, placement, revision it was restored from, time |
 | `chat_messages` | Project, role, content, time |
 | `ai_usage` | User, hashed IP address, model, tokens, cost, time |
 
-Revisions are never edited. Saving checks the expected current revision in the same transaction. Stored JSON is validated when read.
+Revisions are never edited. Saving checks the expected current revision in the same transaction. A user can have 100 projects of 500 revisions. Stored JSON is validated when read.
 
 ## 9. Security and privacy
 
@@ -448,7 +450,8 @@ Circuits are passed to the model as JSON labelled untrusted. This helps but is n
 
 ### 9.2 Accounts
 
-- Guest access by default. GitHub and Google sign-in are offered for keeping work. No passwords or email.
+- Guest access by default, using a cookie. Clearing it loses the guest's projects, so GitHub and Google sign-in are offered for keeping work. No passwords or email.
+- Someone else's project looks the same as one that does not exist.
 - When a guest signs in, their projects and usage move to the account before the guest user is deleted.
 - Guests who never sign in are deleted with their data after 30 days.
 
@@ -495,8 +498,8 @@ CI never calls a paid model.
 | 2. Solver | Circuit model, validation, solver, SPICE export | Worked examples and ngspice comparisons pass |
 | 3. Editor | Editing, undo, results on the canvas and in the table, browser storage | Example 2.1 can be built by hand and solved |
 | 4. AI creation | Chat endpoint, `create_circuit`, evaluation; local only | Creation prompts in the evaluation pass |
-| 5. Accounts and saving | Postgres, guests, projects, revisions, history | Work is kept, and users cannot open each other's projects |
-| 6. Review | `propose_changes`, diff view, partial acceptance | Example 2.2 works, including accepting only one change |
+| 5. Accounts and saving | Postgres, guests, projects, revisions, viewing and restoring | Work is kept, and users cannot open each other's projects |
+| 6. Review | `propose_changes`, diff view, partial acceptance, revision comparison, saved chat | Example 2.2 works, including accepting only one change |
 | 7. Launch | Limits, recorded examples, sign-in, deployment, backups | The public demo is safe to leave unattended |
 | 8. Finish | Accessibility, performance, README, video | A stranger completes the flow without help |
 

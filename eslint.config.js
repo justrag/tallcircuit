@@ -30,7 +30,7 @@ const mayImportOnly = (layer, allowed, extraPatterns = []) => {
 }
 
 export default defineConfig(
-  globalIgnores(['dist', 'storybook-static', 'test-results', 'playwright-report', '.output', '.tanstack', 'src/routeTree.gen.ts', '.claude']),
+  globalIgnores(['dist', 'storybook-static', 'test-results', 'playwright-report', '.output', '.tanstack', 'src/routeTree.gen.ts', 'drizzle', '.claude']),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
@@ -41,6 +41,8 @@ export default defineConfig(
       'functional/no-classes': 'error',
       'functional/no-this-expressions': 'error',
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
+      // TanStack Router's way to show a "not found" page.
+      '@typescript-eslint/only-throw-error': ['error', { allow: [{ from: 'package', package: '@tanstack/router-core', name: 'NotFoundError' }] }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     },
   },
@@ -61,7 +63,8 @@ export default defineConfig(
     { regex: '^[^.#]', message: 'domain is plain TypeScript and imports no packages.' },
   ]),
   mayImportOnly('application', ['domain']),
+  mayImportOnly('server', ['application', 'adapters', 'domain']),
   mayImportOnly('adapters', ['application', 'domain']),
-  mayImportOnly('routes', ['features', 'server', 'domain']),
+  mayImportOnly('routes', ['features', 'server', 'application', 'domain']),
   mayImportOnly('features', ['server', 'application', 'domain']),
 )

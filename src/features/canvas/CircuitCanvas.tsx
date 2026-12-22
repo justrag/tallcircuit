@@ -75,9 +75,17 @@ export const CircuitCanvas = ({
   const refit = useEffectEvent(() => { if (!isMovedByUser.current) fit() })
   useEffect(() => {
     if (!container.current) return undefined
-    const observer = new ResizeObserver(() => { refit() })
+    // Waits for the next frame, because changing the layout while sizes are being reported is an error.
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(refit)
+    })
     observer.observe(container.current)
-    return () => { observer.disconnect() }
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [])
   const fitted = useRef(0)
   useEffect(() => {

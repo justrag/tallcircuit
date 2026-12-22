@@ -2,20 +2,37 @@ import './editor.css'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import type { ChatTransport } from 'ai'
 import { useCallback, useRef, useState } from 'react'
+import { readProjectName } from '#/application/projects'
 import type { Circuit, PartKind } from '#/domain/circuit'
 import type { CircuitDocument } from '#/domain/document'
 import type { AssistantMessage } from '#/server/chat'
 import { CircuitCanvas } from '../canvas/CircuitCanvas'
 import { layoutCircuit, type RunElk } from '../canvas/layout'
+import { TextField } from '../canvas/TextField'
 import { DescribePanel } from '../chat/DescribePanel'
 import { useDescribe } from '../chat/useDescribe'
 import { EditorContext, useEditor, useEditorActions } from './EditorContext'
 import { Palette } from './Palette'
 import { ResultsTable } from './ResultsTable'
+import { SaveNotice } from './SaveNotice'
 import { Status } from './Status'
 import { currentSolution, isAnswerCurrent, type EditorStore } from './store'
 import { useMediaQuery } from './useMediaQuery'
 import { useShortcuts } from './useShortcuts'
+
+export type Saving = {
+  /** The document as last saved. Undefined if this version of it never was. */
+  readonly saved: CircuitDocument | undefined
+  readonly isBusy: boolean
+  /** True if another tab has saved a newer version. */
+  readonly isOutdated: boolean
+  readonly error: string | undefined
+  readonly historyHref?: string
+  readonly onSave: () => void
+  readonly onSaveCopy?: () => void
+  readonly onDiscard?: () => void
+  readonly onRename: (name: string) => void
+}
 
 type Props = {
   readonly store: EditorStore
@@ -28,9 +45,10 @@ type Props = {
   readonly initialDescription?: string | undefined
   /** Shown when the browser will not store the draft. */
   readonly storageFailed?: boolean
+  readonly saving: Saving
 }
 
-const Workspace = ({ title, original, runElk, transport, initialDescription, storageFailed = false }: Omit<Props, 'store'>) => {
+const Workspace = ({ title, original, runElk, transport, initialDescription, storageFailed = false, saving }: Omit<Props, 'store'>) => {
   const actions = useEditorActions()
   const document = useEditor(({ history }) => history.present)
   const canUndo = useEditor(({ history }) => history.past.length > 0)
@@ -49,12 +67,15 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
     [actions, runElk],
   )
   const describe = useDescribe({ transport, onCircuit: draw, initial: initialDescription })
-  // The circuit must not change while the AI or the layout is working on it.
-  const isLocked = tidying === 'yes' || describe.status !== 'idle'
+  // The circuit must not change while the AI or the layout is working on it, or while it is being saved.
+  const isLocked = tidying === 'yes' || describe.status !== 'idle' || saving.isBusy
   const editable = isWide && !isLocked
-  useShortcuts(actions, editable)
-
   const { components } = document.circuit
+  const isSaved = document === saving.saved
+  const isProject = saving.historyHref !== undefined
+  const canSave = !isSaved && !isLocked && !saving.isOutdated && (isProject || components.length > 0)
+  useShortcuts(actions, editable, canSave ? saving.onSave : undefined)
+
   const add = (kind: PartKind['kind']) => {
     const box = canvas.current?.getBoundingClientRect()
     actions.add(kind, box ? screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 }) : { x: 0, y: 0 })
@@ -74,7 +95,14 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
     <div className="editor" data-editable={isWide}>
       <header className="toolbar">
         <a href="/" className="toolbar-home">TallCircuit</a>
-        <h1>{title}</h1>
+        <h1>
+          <span className="visually-hidden">{title}</span>
+          <TextField label="Name of this circuit" text={title} parse={readProjectName} onChange={saving.onRename} />
+        </h1>
+        <nav aria-label="Project">
+          <a href="/projects">Projects</a>
+          {saving.historyHref !== undefined && <a href={saving.historyHref}>History</a>}
+        </nav>
         {isWide && (
           <div className="toolbar-actions" role="group" aria-label="Edit">
             <button type="button" onClick={actions.undo} disabled={!canUndo || isLocked}>Undo</button>
@@ -85,10 +113,15 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
             <button type="button" onClick={() => { actions.replace(original) }} disabled={document === original || isLocked}>Start over</button>
           </div>
         )}
+        <button type="button" className="save" onClick={saving.onSave} disabled={!canSave}>{saving.isBusy ? 'Saving…' : isSaved ? 'Saved' : 'Save'}</button>
         <button type="button" className="solve" onClick={actions.solve} disabled={components.length === 0}>Solve</button>
       </header>
       {isWide && <Palette onAdd={add} isDisabled={isLocked} />}
       <main className="editor-canvas" ref={canvas}>
+        <SaveNotice
+          isOutdated={saving.isOutdated} isBusy={saving.isBusy} error={saving.error}
+          onSaveCopy={() => { saving.onSaveCopy?.() }} onDiscard={() => { saving.onDiscard?.() }}
+        />
         <CircuitCanvas
           document={document} selection={selection} results={solution?.parts} label={`Diagram: ${title}`}
           editable={editable} fitRequest={fitRequest}
