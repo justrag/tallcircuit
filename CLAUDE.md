@@ -36,4 +36,4 @@ New components get a story. Stories run as browser tests, and accessibility prob
 
 ## Git
 
-Local repository only. Do not add a remote or push.
+Ask the user before every push.
