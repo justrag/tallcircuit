@@ -14,10 +14,10 @@ pnpm exec playwright install chromium # only for tests
 pnpm dev
 ```
 
-Describing circuits needs an Anthropic API key. Put it in a file called `.env`, which Git ignores, and restart the app:
+Describing circuits needs an Anthropic API key. Copy the example settings file, put your key in `.env`, which Git ignores, and restart the app:
 
 ```sh
-ANTHROPIC_API_KEY=your-key
+cp .env.example .env
 ```
 
 Everything else works without a key.
