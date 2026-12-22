@@ -5,34 +5,17 @@ import {
   type Component,
   type ComponentId,
   type NetId,
+  type Terminal,
   type TerminalName,
 } from '#/domain/circuit'
-import { findJunctions, type Point } from './geometry'
+import { GRID, snap, type Branch, type CircuitDocument, type PlacedPart } from '#/domain/document'
+import { simplify, type Point } from '#/domain/geometry'
+import { updateWires } from '#/domain/routing'
 
-/** Size of a part on the canvas. Terminals sit at the top and bottom of the symbol. */
-export const PART = { width: 136, height: 72, terminalX: 24 } as const
+/** Space reserved for a part and its label. Terminals sit at the top and bottom of the symbol. */
+const PART = { width: 136, height: 72, terminalX: 24 } as const
 const NET_SIZE = 2
 
-export type PlacedPart = Point & {
-  readonly component: Component
-  /** The terminal drawn at the top. */
-  readonly top: TerminalName
-}
-export type PlacedNet = Point & { readonly id: NetId }
-export type Wire = {
-  readonly id: string
-  readonly netId: NetId
-  /** Node at the upper end, and node at the lower end. */
-  readonly from: string
-  readonly to: string
-  readonly points: readonly Point[]
-}
-export type CircuitLayout = {
-  readonly parts: readonly PlacedPart[]
-  readonly nets: readonly PlacedNet[]
-  readonly wires: readonly Wire[]
-  readonly junctions: readonly Point[]
-}
 export type RunElk = (graph: ElkNode) => Promise<ElkNode>
 
 const partNode = (id: ComponentId) => `part:${id}`
@@ -140,10 +123,12 @@ export const toElkGraph = (circuit: Circuit): ElkNode => {
       'elk.layered.layering.strategy': 'LONGEST_PATH',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
       'elk.layered.nodePlacement.favorStraightEdges': 'true',
-      'elk.spacing.nodeNode': '24',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '28',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '16',
-      'elk.spacing.edgeNode': '20',
+      'elk.spacing.nodeNode': String(2 * GRID),
+      'elk.layered.spacing.nodeNodeBetweenLayers': String(3 * GRID),
+      'elk.layered.spacing.edgeNodeBetweenLayers': String(2 * GRID),
+      'elk.spacing.edgeNode': String(2 * GRID),
+      'elk.spacing.edgeEdge': String(2 * GRID),
+      'elk.layered.spacing.edgeEdgeBetweenLayers': String(2 * GRID),
     },
     children: [
       ...circuit.components.map(({ id }) =>
@@ -166,12 +151,6 @@ const routeOf = (edge: ElkExtendedEdge | undefined): readonly Point[] =>
     endPoint,
   ])
 
-const withoutRepeats = (points: readonly Point[]): readonly Point[] =>
-  points.filter((point, index) => {
-    const previous = points[index - 1]
-    return !previous || previous.x !== point.x || previous.y !== point.y
-  })
-
 /**
  * Where a net's wires meet. If they all leave on the same side, the meeting point
  * moves onto their shared horizontal wire, which removes a dangling stub.
@@ -192,46 +171,67 @@ const meetingPoint = (
   return { x, y }
 }
 
-export const fromElkGraph = (circuit: Circuit, graph: ElkNode): CircuitLayout => {
+/** Moves a point onto the grid. Points that were in line stay in line. */
+const onGrid = ({ x, y }: Point): Point => ({ x: snap(x), y: snap(y) })
+
+/** Turns elkjs output into our own document, with everything on the grid. */
+export const fromElkGraph = (circuit: Circuit, graph: ElkNode): CircuitDocument => {
   const tops = chooseTops(circuit)
   const nodes = new Map((graph.children ?? []).map((node) => [node.id, node]))
   const edges = new Map((graph.edges ?? []).map((edge) => [edge.id, edge]))
   const routed = connectionsOf(circuit, tops).map((connection, index) => ({
     ...connection,
-    id: String(index),
     route: routeOf(edges.get(String(index))),
   }))
 
-  const nets = circuit.nets.flatMap(({ id }): readonly PlacedNet[] => {
-    const node = nodes.get(netNode(id))
-    if (!node) return []
-    const above = routed.filter(({ to }) => to === node.id).map(({ route }) => route)
-    const below = routed.filter(({ from }) => from === node.id).map(({ route }) => route)
-    return [{ id, ...meetingPoint(node, above, below) }]
-  })
-  const netPoints = new Map(nets.map(({ id, x, y }) => [netNode(id), { x, y }]))
-
-  const wires = routed.map(({ route, ...connection }): Wire => {
-    const start = netPoints.get(connection.from) ?? route[0]
-    const end = netPoints.get(connection.to) ?? route.at(-1)
-    return {
-      ...connection,
-      points: withoutRepeats([...(start ? [start] : []), ...route.slice(1, -1), ...(end ? [end] : [])]),
+  const branchesOf = (netId: NetId): readonly Branch[] => {
+    const terminalAt = (node: string, side: 'top' | 'bottom'): Terminal | undefined =>
+      terminalsOnNet(circuit, netId).find(
+        ({ componentId, terminal }) =>
+          partNode(componentId) === node && (tops.get(componentId) === terminal) === (side === 'top'),
+      )
+    const connections = routed.filter((connection) => connection.netId === netId)
+    const node = nodes.get(netNode(netId))
+    if (!node) {
+      return connections.flatMap(({ from, route }) => {
+        const start = terminalAt(from, 'bottom')
+        return start ? [{ from: start, points: simplify(route.map(onGrid)) }] : []
+      })
     }
-  })
+    const above = connections.filter(({ to }) => to === node.id)
+    const below = connections.filter(({ from }) => from === node.id)
+    const meeting = meetingPoint(node, above.map(({ route }) => route), below.map(({ route }) => route))
+    const branches = [
+      ...above.map(({ from, route }) => ({ from: terminalAt(from, 'bottom'), route })),
+      ...below.map(({ to, route }) => ({ from: terminalAt(to, 'top'), route: route.toReversed() })),
+    ].flatMap(({ from, route }): readonly Branch[] =>
+      from ? [{ from, points: simplify([...route.slice(0, -1), meeting].map(onGrid)) }] : [],
+    )
+    const [first, second, ...others] = branches
+    return first && second && others.length === 0
+      ? [{ from: first.from, points: simplify([...first.points, ...second.points.toReversed()]) }]
+      : branches
+  }
 
   return {
-    parts: circuit.components.map((component) => {
-      const node = nodes.get(partNode(component.id))
-      return { component, top: tops.get(component.id) ?? 'a', x: node?.x ?? 0, y: node?.y ?? 0 }
-    }),
-    nets,
-    wires,
-    junctions: circuit.nets.flatMap(({ id }) =>
-      findJunctions(wires.filter(({ netId }) => netId === id).map(({ points }) => points)),
-    ),
+    circuit,
+    placement: {
+      parts: Object.fromEntries(
+        circuit.components.map(({ id }): readonly [ComponentId, PlacedPart] => {
+          const node = nodes.get(partNode(id))
+          const centre = { x: (node?.x ?? 0) + PART.terminalX, y: (node?.y ?? 0) + PART.height / 2 }
+          return [id, { ...onGrid(centre), rotation: tops.get(id) === 'b' ? 180 : 0 }]
+        }),
+      ),
+      wires: Object.fromEntries(
+        circuit.nets.flatMap(({ id }) => {
+          const branches = terminalsOnNet(circuit, id).length > 1 ? branchesOf(id) : []
+          return branches.length > 0 ? [[id, branches] as const] : []
+        }),
+      ),
+    },
   }
 }
 
-export const layoutCircuit = async (runElk: RunElk, circuit: Circuit): Promise<CircuitLayout> =>
-  fromElkGraph(circuit, await runElk(toElkGraph(circuit)))
+export const layoutCircuit = async (runElk: RunElk, circuit: Circuit): Promise<CircuitDocument> =>
+  updateWires(fromElkGraph(circuit, await runElk(toElkGraph(circuit))))

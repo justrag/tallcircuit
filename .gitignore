@@ -11,3 +11,7 @@ dist-ssr
 .vinxi
 __unconfig*
 todos.json
+storybook-static
+test-results
+playwright-report
+__screenshots__

@@ -1,51 +1,40 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+
+/* Light is a squared notebook with blue ink. Dark is a green chalkboard. Only a lit lamp is yellow. */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#e6ebf0, #1b2333);
-  --surface: light-dark(#f8fafb, #232d40);
-  --ink: light-dark(#1c2a3c, #e8edf4);
-  --ink-soft: light-dark(#4d5d72, #a9b6c9);
-  --wire: light-dark(#26384f, #cfdaea);
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-  color: var(--ink);
-  background: var(--page);
+  --canvas: light-dark(#fbfcfa, #1e3b33);
+  --grid: light-dark(#cfe0e8, #2c4d44);
+  --panel: light-dark(#edf2f4, #16302a);
+  --ink: light-dark(#23429b, #f1f4ea);
+  --on-ink: light-dark(#fbfcfa, #16302a);
+  --text: light-dark(#1b2440, #f1f4ea);
+  --text-soft: light-dark(#55617a, #b4c7bc);
+  --line: light-dark(#c3ced6, #3a5b51);
+  --red: light-dark(#b3261e, #ffa394);
+  --lamp: light-dark(#ffb020, #ffc24b);
+  --selected: light-dark(#dbe5fb, #2f5a4d);
+  font-family: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--panel);
 }
 
-body {
-  margin: 0;
-}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-.gallery {
-  max-width: 82rem;
-  margin-inline: auto;
-  padding: 2rem 1.25rem 4rem;
-}
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.footnote { font-size: 0.875rem; color: var(--text-soft); }
+.page-message { display: grid; place-items: center; min-height: 100dvh; margin: 0; color: var(--text-soft); }
 
-.gallery h1 {
-  margin: 0;
-  font-size: 2rem;
-  line-height: 1.2;
-}
-
-.gallery h2 {
-  margin: 0;
-  font-size: 1.125rem;
-}
-
-.gallery p {
-  max-width: 65ch;
-  margin: 0.25rem 0 0.75rem;
-  color: var(--ink-soft);
-}
-
-.gallery-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
-  gap: 2rem 1.25rem;
-  margin-top: 1.5rem;
-}
-
-.gallery-item {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-}
+.home { max-width: 40rem; margin-inline: auto; padding: 4rem 1.25rem; }
+.home h1 { margin: 0; font-size: 3rem; line-height: 1.1; font-weight: 750; }
+.home h1 + p { margin: 0.5rem 0 1.5rem; font-size: 1.25rem; }
+.home h2 { margin: 3rem 0 0; font-size: 1.25rem; }
+.home ul { margin: 0; padding: 0; list-style: none; }
+.home li { padding-block: 0.875rem; border-bottom: 1px solid var(--line); }
+.home li p { margin: 0.125rem 0 0; color: var(--text-soft); }
+.home a { color: var(--ink); font-weight: 600; }
+.home .home-new { display: inline-block; padding: 0.625rem 1rem; border-radius: 6px; color: var(--on-ink); background: var(--ink); text-decoration: none; }

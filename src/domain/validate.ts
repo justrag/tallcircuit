@@ -1,4 +1,4 @@
-import type { Circuit, Component } from './circuit'
+import type { Circuit, Component, PartKind } from './circuit'
 import type { Problem } from './problems'
 import { resistanceOf } from './resistance'
 
@@ -14,7 +14,7 @@ type Range = { readonly min: number; readonly max: number }
 /** False for NaN and infinity as well as for values that are too small or too large. */
 const within = (value: number, { min, max }: Range): boolean => value >= min && value <= max
 
-const hasValidValue = (part: Component): boolean => {
+export const hasValidValue = (part: PartKind): boolean => {
   switch (part.kind) {
     case 'battery':
       return within(part.volts, LIMITS.volts)
@@ -32,7 +32,7 @@ const hasValidValue = (part: Component): boolean => {
 }
 
 /** Rejects control characters: a line break in a name could add commands to a SPICE file. */
-const hasValidName = ({ name }: Component): boolean =>
+export const isValidName = (name: string): boolean =>
   name.trim().length > 0 && name.length <= LIMITS.nameLength && !/\p{C}|\p{Zl}|\p{Zp}/u.test(name)
 
 export const validate = (circuit: Circuit): readonly Problem[] => {
@@ -46,7 +46,7 @@ export const validate = (circuit: Circuit): readonly Problem[] => {
       ? [{ kind: 'too-many-parts', limit: LIMITS.parts } as const]
       : []),
     ...components.flatMap((part, index): readonly Problem[] => [
-      ...(hasValidName(part) ? [] : [{ kind: 'invalid-name', part: part.name } as const]),
+      ...(isValidName(part.name) ? [] : [{ kind: 'invalid-name', part: part.name } as const]),
       ...(isRepeat(part, index) ? [{ kind: 'duplicate-part', part: part.name } as const] : []),
       ...(nets.has(part.terminals.a) && nets.has(part.terminals.b)
         ? []

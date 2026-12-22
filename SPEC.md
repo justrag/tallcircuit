@@ -1,6 +1,6 @@
 # TallCircuit: specification
 
-Status: draft for review
+Status: steps 1 to 3 of the build order are complete
 
 ## 1. Summary
 
@@ -117,11 +117,13 @@ The landing page has a prompt box and a few example descriptions. Submitting cre
 ### 3.3 Editing
 
 - Add, move, rotate, connect, rename and delete parts.
-- Edit values with units and prefixes: `4.7k`, `220 Ω`, `1.5 V`.
+- Edit values with units and prefixes: `4.7k`, `220 Ω`, `1.5 V`. Edit in the table, or double-click a value on the diagram.
+- The results table is also the properties panel. Selecting a part selects its row, and the other way round.
 - Open and close switches by clicking them.
 - Undo/redo, multi-select, keyboard shortcuts.
 - **Tidy up** re-runs automatic layout. Nothing else moves parts the user has placed.
 - Incomplete circuits stay editable.
+- On a phone, the user can view and solve a circuit and use its switches, but not edit it.
 
 ### 3.4 Solving
 
@@ -179,7 +181,10 @@ type Component = {
   | { kind: 'switch'; closed: boolean }
 )
 
-type Layout = Record<ComponentId | NetId, { x: number; y: number; rotation: 0 | 90 | 180 | 270 }>
+type Placement = {
+  parts: Record<ComponentId, { x: number; y: number; rotation: 0 | 90 | 180 | 270 }>
+  wires: Record<NetId, { from: Terminal; points: Point[] }[]>
+}
 ```
 
 A **net** is a set of terminals joined by wire. Everything on a net is at the same voltage.
@@ -188,13 +193,13 @@ This model was chosen over storing SPICE text because it can be validated and di
 
 ### 4.2 Wires on the canvas
 
-Wires are derived from nets, never stored:
+Nets decide what is connected. The placement stores only the path of each wire:
 
 - Two terminals: one wire.
-- Three or more: a junction dot with a wire to each terminal.
+- Three or more: a wire from each terminal, with a dot wherever three or more wires meet.
 - One terminal: a visible loose end.
 
-Drawing a wire merges two nets. Deleting one splits its terminal off into a new net.
+A stored path is kept while it still reaches its terminals and avoids every part; otherwise it is drawn again. Drawing a wire merges two nets. Deleting one splits its terminal off into a new net.
 
 ### 4.3 Rules
 
@@ -282,11 +287,13 @@ Both use a relative tolerance. A failure is reported as an internal error, not s
 | Wires | Custom right-angled edges |
 | Automatic positions and wire routes | `elkjs`, in a web worker, loaded when first needed |
 
-`elkjs` receives part sizes, terminals as fixed ports, and connections. It returns coordinates and draws nothing. Its wire route is used until a connected part is moved, after which the edge is routed simply between its ends.
+`elkjs` receives part sizes, terminals as fixed ports, and connections. It returns coordinates and draws nothing. Its wire routes are used until a connected part moves. The app's own router then redraws the affected wires. It tries simple right-angled routes and picks the cheapest, where passing through parts, labels or other wires costs most.
 
 Parts added by an accepted change are placed near what they connect to; existing parts stay put.
 
 Parts are drawn vertically, with the positive side of the first battery at the top, so current generally flows down the page. The first battery is on the left and other parts keep the order in which they were described.
+
+The light theme looks like a squared school notebook with blue ink, and the dark theme like a green chalkboard. Yellow is used only for lit lamps.
 
 Automated tests check every example circuit: no overlapping parts, no wires through parts, no wires of different nets drawn on top of each other, and every terminal connected.
 
@@ -353,6 +360,7 @@ The evaluation calls the paid API, so it is run by hand. Record pass rate, steps
 | Auth | Better Auth |
 | AI | Vercel AI SDK with `@ai-sdk/anthropic` |
 | Styling | Plain CSS with design tokens; dark and light themes |
+| Component workshop | Storybook |
 | Tests | Vitest, PGlite, Playwright |
 | Tooling | pnpm, ESLint, GitHub Actions |
 
@@ -384,6 +392,7 @@ src/
 | Route | Purpose | Rendering |
 |---|---|---|
 | `/` | Prompt box and examples | Full SSR |
+| `/edit` | Editor for an example or an empty circuit | Rendered in the browser |
 | `/projects` | Project list | Full SSR |
 | `/projects/$projectId` | Editor, chat, results | Data loaded on the server, canvas rendered in the browser |
 | `/projects/$projectId/history` | Revisions and comparison | Full SSR, slower data streamed |
@@ -409,7 +418,7 @@ Besides Better Auth's own tables:
 | Table | Contents |
 |---|---|
 | `projects` | Owner, name, current revision |
-| `revisions` | Project, number, circuit, layout, author, time |
+| `revisions` | Project, number, circuit, placement, author, time |
 | `chat_messages` | Project, role, content, time |
 | `ai_usage` | User, hashed IP address, model, tokens, cost, time |
 
@@ -461,7 +470,8 @@ Circuits are passed to the model as JSON labelled untrusted. This helps but is n
 | Level | Covers |
 |---|---|
 | Unit | Worked examples, every case in 5.3, units, validation, SPICE export |
-| Property-based | Random circuits obey the checks in 5.4; diff and apply round-trip |
+| Component | Storybook stories run as browser tests, with automatic accessibility checks |
+| Property-based | Random circuits obey the checks in 5.4; random edits leave every wire connected; diff and apply round-trip |
 | Reference | A set of circuits exported to SPICE and compared with **ngspice** in CI |
 | Integration | Repositories, simultaneous saves, guest sign-in, budget reservation |
 | Fake model | Invalid circuits, unknown parts, endless retries, no tool call, hostile names |

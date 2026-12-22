@@ -1,0 +1,225 @@
+import type { NetId } from './circuit'
+import { GRID, labelBox, placedTerminals, symbolBox, type Branch, type CircuitDocument, type PlacedTerminal } from './document'
+import { boxesOverlap, crossesBox, meetingOf, samePoint, segmentsOf, simplify, type Box, type Point, type Segment } from './geometry'
+
+/** What makes a route unattractive. Lower totals win. */
+const COST = { throughPart: 5000, alongOtherWire: 2000, touchOtherWire: 800, throughLabel: 120, crossOtherWire: 60, bend: 24 } as const
+
+type Surroundings = {
+  readonly symbols: readonly Box[]
+  readonly labels: readonly Box[]
+  readonly otherWires: readonly Segment[]
+}
+
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0)
+
+const segmentCost = (segment: Segment, { symbols, labels, otherWires }: Surroundings): number => {
+  const [p, q] = segment
+  const wires = otherWires.map((other): number => {
+    switch (meetingOf(segment, other)) {
+      case 'overlap': return COST.alongOtherWire
+      case 'touch': return COST.touchOtherWire
+      case 'cross': return COST.crossOtherWire
+      case 'none': return 0
+    }
+  })
+  return (
+    Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + COST.bend +
+    COST.throughPart * symbols.filter((box) => crossesBox(segment, box)).length +
+    COST.throughLabel * labels.filter((box) => crossesBox(segment, box)).length +
+    sum(wires)
+  )
+}
+
+const routeCost = (route: readonly Point[], surroundings: Surroundings): number =>
+  sum(segmentsOf(route).map((segment) => segmentCost(segment, surroundings)))
+
+type Priced = { readonly route: readonly Point[]; readonly cost: number }
+
+const cheapest = (routes: readonly Priced[]): Priced | undefined =>
+  routes.reduce<Priced | undefined>((best, next) => (best && best.cost <= next.cost ? best : next), undefined)
+
+const stepOut = ({ point, out }: PlacedTerminal): Point => ({ x: point.x + out.x * GRID, y: point.y + out.y * GRID })
+
+/** Only things near the wire can affect it, which keeps routing fast in large circuits. */
+const nearby = (p: Point, q: Point, all: Surroundings): Surroundings => {
+  const margin = 12 * GRID
+  const region = {
+    x: Math.min(p.x, q.x) - margin,
+    y: Math.min(p.y, q.y) - margin,
+    width: Math.abs(p.x - q.x) + 2 * margin,
+    height: Math.abs(p.y - q.y) + 2 * margin,
+  }
+  const inRegion = (box: Box) => boxesOverlap(box, region)
+  return {
+    symbols: all.symbols.filter(inRegion),
+    labels: all.labels.filter(inRegion),
+    otherWires: all.otherWires.filter((segment) => crossesBox(segment, region)),
+  }
+}
+
+/**
+ * Tries every route with up to three straight pieces between two points, where the
+ * middle piece is halfway or just beside a part, and picks the cheapest.
+ */
+const bestRoute = (
+  start: PlacedTerminal,
+  goal: Point,
+  ending: readonly Point[],
+  all: Surroundings,
+): Priced | undefined => {
+  const s = stepOut(start)
+  const surroundings = nearby(s, goal, all)
+  const boxes = [...surroundings.symbols, ...surroundings.labels]
+  const columns = new Set([
+    s.x, goal.x, Math.round((s.x + goal.x) / 2 / GRID) * GRID,
+    ...boxes.flatMap(({ x, width }) => [x - GRID, x + width + GRID]),
+  ])
+  const rows = new Set([
+    s.y, goal.y, Math.round((s.y + goal.y) / 2 / GRID) * GRID,
+    ...boxes.flatMap(({ y, height }) => [y - GRID, y + height + GRID]),
+  ])
+  const middles: readonly (readonly Point[])[] = [
+    ...[...columns].map((x) => [{ x, y: s.y }, { x, y: goal.y }]),
+    ...[...rows].map((y) => [{ x: s.x, y }, { x: goal.x, y }]),
+  ]
+  return cheapest(
+    middles.map((middle) => {
+      // Priced before simplifying, so doubling back over itself still costs its full length.
+      const route = [start.point, s, ...middle, goal, ...ending]
+      return { route: simplify(route), cost: routeCost(simplify(route), surroundings) + (doublesBack(route) ? COST.alongOtherWire : 0) }
+    }),
+  )
+}
+
+/** True if a route turns straight back along the way it came. */
+const doublesBack = (route: readonly Point[]): boolean => {
+  const steps = segmentsOf(route)
+    .map(([p, q]) => ({ x: Math.sign(q.x - p.x), y: Math.sign(q.y - p.y) }))
+    .filter(({ x, y }) => x !== 0 || y !== 0)
+  return steps.some((step, index) => {
+    const next = steps[index + 1]
+    return next !== undefined && step.x === -next.x && step.y === -next.y
+  })
+}
+
+const distance = (p: Point, q: Point) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y)
+
+const clamp = (value: number, p: number, q: number) => Math.min(Math.max(value, Math.min(p, q)), Math.max(p, q))
+
+/** Places on existing wires where a new wire could join: corners, straight across, and just past anything beside the start. */
+const joiningPoints = (wires: readonly (readonly Point[])[], from: Point, { symbols, labels }: Surroundings): readonly Point[] => {
+  const reach = 4 * GRID
+  const region = { x: from.x - reach, y: from.y - reach, width: 2 * reach, height: 2 * reach }
+  const detours = [...symbols, ...labels]
+    .filter((box) => boxesOverlap(box, region))
+    .flatMap(({ x, y, width, height }) => [{ x: x - GRID, y: y - GRID }, { x: x + width + GRID, y: y + height + GRID }])
+  const points = wires.flatMap((wire) => [
+    ...wire.slice(1, -1),
+    ...segmentsOf(wire).flatMap(([p, q]) =>
+      [from, ...detours].map(({ x, y }) => ({ x: clamp(x, p.x, q.x), y: clamp(y, p.y, q.y) })),
+    ),
+  ])
+  return [...new Map(points.map((point) => [`${point.x},${point.y}`, point])).values()]
+}
+
+/** Cuts a wire in two at a point on it. Both halves end at that point. */
+const splitAt = (wire: readonly Point[], point: Point): readonly [readonly Point[], readonly Point[]] => {
+  const index = segmentsOf(wire).findIndex(
+    ([p, q]) => clamp(point.x, p.x, q.x) === point.x && clamp(point.y, p.y, q.y) === point.y,
+  )
+  return [
+    simplify([...wire.slice(0, index + 1), point]),
+    simplify([...wire.slice(index + 1).toReversed(), point]),
+  ]
+}
+
+const nearestTo = (points: readonly Point[], terminals: readonly PlacedTerminal[]): PlacedTerminal | undefined =>
+  terminals
+    .map((terminal) => ({ terminal, away: Math.min(...points.map((point) => distance(point, terminal.point))) }))
+    .reduce<{ terminal: PlacedTerminal; away: number } | undefined>((best, next) => (best && best.away <= next.away ? best : next), undefined)
+    ?.terminal
+
+const without = (terminals: readonly PlacedTerminal[], removed: PlacedTerminal) =>
+  terminals.filter((terminal) => terminal !== removed)
+
+const asBranch = ({ componentId, terminal }: PlacedTerminal, points: readonly Point[]): Branch => ({
+  from: { componentId, terminal },
+  points,
+})
+
+/** Joins the remaining terminals to the wires drawn so far, nearest first. */
+const joinRemaining = (
+  drawn: readonly Branch[],
+  remaining: readonly PlacedTerminal[],
+  surroundings: Surroundings,
+): readonly Branch[] => {
+  const wires = drawn.map(({ points }) => points)
+  const next = nearestTo(wires.flat(), remaining)
+  if (!next) return drawn
+  const best = cheapest(
+    joiningPoints(wires, stepOut(next), surroundings).flatMap((goal) => bestRoute(next, goal, [], surroundings) ?? []),
+  )
+  const branch = asBranch(next, best?.route ?? [next.point])
+  return joinRemaining([...drawn, branch], without(remaining, next), surroundings)
+}
+
+/** Draws the wires of one net. */
+export const routeNet = (terminals: readonly PlacedTerminal[], surroundings: Surroundings): readonly Branch[] => {
+  const [first, ...others] = terminals
+  const second = first && nearestTo([first.point], others)
+  if (!first || !second) return []
+  const base = bestRoute(first, stepOut(second), [second.point], surroundings)?.route ?? [first.point, second.point]
+  const remaining = without(others, second)
+  const third = nearestTo(base, remaining)
+  if (!third) return [asBranch(first, base)]
+
+  // The third terminal decides where the first wire is cut, so that each terminal has its own branch.
+  const best = cheapest(
+    joiningPoints([base], stepOut(third), surroundings).flatMap((goal) => bestRoute(third, goal, [], surroundings) ?? []),
+  )
+  const route = best?.route ?? [third.point]
+  const [fromFirst, fromSecond] = splitAt(base, route.at(-1) ?? third.point)
+  return joinRemaining(
+    [asBranch(first, fromFirst), asBranch(second, fromSecond), asBranch(third, route)],
+    without(remaining, third),
+    surroundings,
+  )
+}
+
+const sameTerminal = (p: Branch['from'], q: Branch['from']) => p.componentId === q.componentId && p.terminal === q.terminal
+
+/** True if stored wires still reach every terminal where it is now, without passing through a part. */
+const isUpToDate = (branches: readonly Branch[], terminals: readonly PlacedTerminal[], symbols: readonly Box[]): boolean => {
+  const startsRight = branches.every(({ from, points }) =>
+    terminals.some((terminal) => sameTerminal(terminal, from) && points[0] && samePoint(terminal.point, points[0])),
+  )
+  const ends = branches.flatMap(({ points }) => [points[0], points.at(-1)])
+  const reachesAll = terminals.every(({ point }) => ends.some((end) => end && samePoint(end, point)))
+  const expected = terminals.length === 2 ? 1 : terminals.length
+  return (
+    startsRight && reachesAll && branches.length === expected &&
+    branches.every(({ points }) => segmentsOf(points).every((segment) => !symbols.some((box) => crossesBox(segment, box))))
+  )
+}
+
+/** Keeps wires that are still right and redraws the rest. */
+export const updateWires = (document: CircuitDocument): CircuitDocument => {
+  const parts = Object.values(document.placement.parts)
+  const symbols = parts.map(symbolBox)
+  const labels = parts.map(labelBox)
+  const nets = document.circuit.nets
+    .map(({ id }) => ({ id, terminals: placedTerminals(document, id) }))
+    .filter(({ terminals }) => terminals.length > 1)
+  const isKept = ({ id, terminals }: (typeof nets)[number]) =>
+    isUpToDate(document.placement.wires[id] ?? [], terminals, symbols)
+
+  const kept = nets.filter(isKept).map(({ id }) => [id, document.placement.wires[id] ?? []] as const)
+  const wires = nets
+    .filter((net) => !isKept(net))
+    .reduce<readonly (readonly [NetId, readonly Branch[]])[]>((drawn, { id, terminals }) => {
+      const otherWires = drawn.flatMap(([, branches]) => branches.flatMap(({ points }) => segmentsOf(points)))
+      return [...drawn, [id, routeNet(terminals, { symbols, labels, otherWires })]]
+    }, kept)
+  return { ...document, placement: { ...document.placement, wires: Object.fromEntries(wires) } }
+}

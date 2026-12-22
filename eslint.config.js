@@ -30,7 +30,7 @@ const mayImportOnly = (layer, allowed, extraPatterns = []) => {
 }
 
 export default defineConfig(
-  globalIgnores(['dist', '.output', '.tanstack', 'src/routeTree.gen.ts', '.claude']),
+  globalIgnores(['dist', 'storybook-static', 'test-results', 'playwright-report', '.output', '.tanstack', 'src/routeTree.gen.ts', '.claude']),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],
@@ -63,5 +63,5 @@ export default defineConfig(
   mayImportOnly('application', ['domain']),
   mayImportOnly('adapters', ['application', 'domain']),
   mayImportOnly('routes', ['features', 'server', 'domain']),
-  mayImportOnly('features', ['server', 'domain']),
+  mayImportOnly('features', ['server', 'application', 'domain']),
 )

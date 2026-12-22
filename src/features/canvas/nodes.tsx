@@ -1,35 +1,58 @@
-import { BaseEdge, Handle, Position, type EdgeProps, type NodeProps } from '@xyflow/react'
-import { describeValue } from '#/domain/format'
-import { toSvgPath } from './geometry'
-import { PART } from './layout'
+import { BaseEdge, Handle, type EdgeProps, type NodeProps } from '@xyflow/react'
+import { useState } from 'react'
+import { describeValue, formatQuantity } from '#/domain/format'
+import { toSvgPath } from '#/domain/geometry'
+import { parseValue } from '#/domain/parse'
+import { glowOf } from '#/domain/solve'
+import { useCanvasActions } from './CanvasActions'
 import { PartSymbol } from './PartSymbol'
-import type { PartNode, WireEdge } from './toFlow'
+import { TextField } from './TextField'
+import { handleSide, type PartNode, type WireEdge } from './toFlow'
 
-const Terminals = ({ left }: { left: number }) => (
-  <>
-    <Handle className="terminal" type="target" position={Position.Top} style={{ left }} isConnectable={false} />
-    <Handle className="terminal" type="source" position={Position.Bottom} style={{ left }} isConnectable={false} />
-  </>
-)
+const percent = (fraction: number) => `${Number((fraction * 100).toPrecision(3))}%`
 
-const Part = ({ data: { component, flipped } }: NodeProps<PartNode>) => (
-  <div className="part">
-    <PartSymbol part={component} flipped={flipped} />
-    <div className="part-label">
-      <span className="part-name">{component.name}</span>
-      <span className="part-value">{describeValue(component)}</span>
+const Part = ({ data: { component, rotation, result, loose }, selected }: NodeProps<PartNode>) => {
+  const actions = useCanvasActions()
+  const [editing, setEditing] = useState(false)
+  const glow = result && glowOf(component, result)
+  const overloaded = glow !== undefined && glow > 1 + 1e-9
+  const flow = !result || result.amps === 0 ? undefined : result.amps > 0 ? 'a-to-b' : 'b-to-a'
+  const canType = actions !== null && component.kind !== 'switch'
+
+  return (
+    <div className="part" data-selected={selected} data-upright={rotation % 180 === 0}>
+      {glow !== undefined && <div className="glow" style={{ opacity: Math.min(glow, 1) }} />}
+      <PartSymbol part={component} rotation={rotation} glow={Math.min(glow ?? 0, 1)} current={flow} />
+      <div className="part-label" onDoubleClick={canType ? () => { setEditing(true) } : undefined}>
+        <span className="part-name">{component.name}</span>
+        {editing && actions ? (
+          <TextField
+            autoFocus
+            label={`Value of ${component.name}`}
+            text={describeValue(component)}
+            parse={(text) => parseValue(component.kind, text)}
+            onChange={(value) => { actions.setValue(component.id, value) }}
+            onDone={() => { setEditing(false) }}
+          />
+        ) : (
+          <span className="part-value">{describeValue(component)}</span>
+        )}
+        {result && glow === undefined && <span className="part-result">{formatQuantity(Math.abs(result.amps), 'A', 3)}</span>}
+        {glow !== undefined && (
+          <span className="part-result" data-overloaded={overloaded}>
+            {glow === 0 ? 'off' : overloaded ? `${percent(glow)}, over its rating` : `${percent(glow)} glow`}
+          </span>
+        )}
+      </div>
+      {(['a', 'b'] as const).map((terminal) => (
+        <Handle key={terminal} id={terminal} className="terminal" data-loose={loose.includes(terminal)} type="source" position={handleSide(rotation, terminal)} />
+      ))}
     </div>
-    <Terminals left={PART.terminalX} />
-  </div>
-)
+  )
+}
 
-const Net = () => <Terminals left={0} />
-const Junction = () => <div className="junction" />
-
-const Wire = ({ data }: EdgeProps<WireEdge>) => (
-  <BaseEdge path={toSvgPath(data?.points ?? [])} interactionWidth={0} />
-)
+const Wire = ({ data }: EdgeProps<WireEdge>) => <BaseEdge path={toSvgPath(data?.points ?? [])} interactionWidth={16} />
 
 // Defined once: React Flow remounts everything if these objects change between renders.
-export const nodeTypes = { part: Part, net: Net, junction: Junction }
+export const nodeTypes = { part: Part }
 export const edgeTypes = { wire: Wire }

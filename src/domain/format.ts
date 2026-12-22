@@ -8,14 +8,14 @@ const PREFIXES = [
   { factor: 1e-6, symbol: 'µ' },
 ] as const
 
-/** Formats a value with an SI prefix and up to four significant digits: 4700, 'Ω' → "4.7 kΩ". */
-export const formatQuantity = (value: number, unit: string): string => {
+/** Formats a value with an SI prefix and up to four significant digits by default: 4700, 'Ω' → "4.7 kΩ". */
+export const formatQuantity = (value: number, unit: string, digits = 4): string => {
   if (value === 0) return `0 ${unit}`
   // Round first, so 999.99 becomes 1 k rather than 1000.
-  const rounded = Number(value.toPrecision(4))
+  const rounded = Number(value.toPrecision(digits))
   const size = Math.abs(rounded)
   const prefix = PREFIXES.find(({ factor }) => size >= factor) ?? { factor: 1e-6, symbol: 'µ' }
-  return `${Number((rounded / prefix.factor).toPrecision(4))} ${prefix.symbol}${unit}`
+  return `${Number((rounded / prefix.factor).toPrecision(digits))} ${prefix.symbol}${unit}`
 }
 
 export const describeValue = (part: PartKind): string => {

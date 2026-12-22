@@ -1,0 +1,109 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const row = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('textbox', { name: `Name of ${name}` }) })
+const setValue = async (page: Page, name: string, value: string) => {
+  await page.getByRole('textbox', { name: `Value of ${name}` }).fill(value)
+  await page.keyboard.press('Enter')
+}
+
+/** Drags a wire between two terminals, given as "R1.a". */
+const wire = async (page: Page, from: string, to: string) => {
+  const centre = async (terminal: string) => {
+    const [name = '', side = ''] = terminal.split('.')
+    const box = await page.locator('.react-flow__node').filter({ has: page.locator('.part-name', { hasText: new RegExp(`^${name}$`) }) }).locator(`[data-handleid="${side}"]`).boundingBox()
+    if (!box) throw new Error(`Terminal ${terminal} is not on screen`)
+    return [box.x + box.width / 2, box.y + box.height / 2] as const
+  }
+  await page.mouse.move(...(await centre(from)))
+  await page.mouse.down()
+  await page.mouse.move(...(await centre(to)), { steps: 8 })
+  await page.mouse.up()
+}
+
+test('build example 2.1 by hand and solve it', async ({ page }) => {
+  await page.goto('/edit')
+  for (const part of ['battery', 'resistor', 'resistor', 'resistor']) await page.getByRole('button', { name: `Add ${part}` }).click()
+  await setValue(page, 'R2', '220')
+  await setValue(page, 'R3', '330')
+  for (const [from, to] of [['V1.a', 'R1.a'], ['R1.b', 'R2.a'], ['R2.a', 'R3.a'], ['R2.b', 'R3.b'], ['R3.b', 'V1.b']] as const) await wire(page, from, to)
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByText('232 Ω')).toBeVisible()
+  await expect(row(page, 'R1')).toContainText('38.79 mA')
+  await expect(row(page, 'R2')).toContainText('23.28 mA')
+  await expect(row(page, 'R3')).toContainText('15.52 mA')
+  await page.getByRole('button', { name: 'Tidy up' }).click()
+  await expect(row(page, 'R1')).toContainText('38.79 mA')
+})
+
+test('clicking a switch on the diagram changes the lamps', async ({ page }) => {
+  await page.goto('/edit?example=bypass')
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByText('25% glow')).toHaveCount(2)
+  await page.locator('.react-flow__node').filter({ hasText: 'S1' }).click()
+  await expect(page.getByText('100% glow')).toBeVisible()
+  await expect(page.getByText('off', { exact: true })).toBeVisible()
+})
+
+test('drag, undo, redo and reload', async ({ page }) => {
+  await page.goto('/edit?example=series-parallel')
+  const part = page.locator('.react-flow__node').filter({ hasText: 'R1' })
+  const place = async () => (await part.getAttribute('style'))?.match(/translate\([^)]*\)/)?.[0]
+  const before = await place()
+  const box = await part.boundingBox()
+  if (!box) throw new Error('R1 is not on screen')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 160, box.y - 20, { steps: 8 })
+  await page.mouse.up()
+  const after = await place()
+  expect(after).not.toBe(before)
+  await page.keyboard.press('Control+z')
+  await expect.poll(place).toBe(before)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  await page.keyboard.press('Control+Shift+z')
+  await expect.poll(place).toBe(after)
+  await page.reload()
+  await expect.poll(place).toBe(after)
+})
+
+test('delete a wire, then a part, with the keyboard', async ({ page }) => {
+  await page.goto('/edit?example=series-parallel')
+  await expect(page.locator('.react-flow__edge')).toHaveCount(7)
+  await page.locator('.react-flow__edge').first().focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.react-flow__edge')).toHaveCount(6)
+  await page.locator('.react-flow__node').filter({ hasText: 'R3' }).focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Delete')
+  await expect(row(page, 'R3')).toHaveCount(0)
+})
+
+test('a small screen can solve but not edit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/edit?example=bypass')
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByText('25% glow').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add lamp' })).toHaveCount(0)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+})
+
+for (const [width, height] of [[1280, 720], [1024, 768], [800, 900], [390, 800]] as const) {
+  test(`labels and results fit at ${width} pixels wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/edit?example=nested')
+    await page.getByRole('button', { name: 'Solve' }).click()
+    await expect(page.getByText('74.05 mA').first()).toBeVisible()
+    const overflow = await page.locator('.side').evaluate((side) => side.scrollWidth - side.clientWidth)
+    expect(overflow).toBe(0)
+    const canvas = await page.locator('.canvas').boundingBox()
+    if (!canvas) throw new Error('The canvas is not on screen')
+    for (const label of await page.locator('.part-label').all()) {
+      const box = await label.boundingBox()
+      if (!box) throw new Error('A label is not on screen')
+      expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width)
+      expect(box.y + box.height).toBeLessThanOrEqual(canvas.y + canvas.height)
+    }
+  })
+}
