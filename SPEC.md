@@ -198,10 +198,10 @@ Drawing a wire merges two nets. Deleting one splits its terminal off into a new 
 
 ### 4.3 Rules
 
-- Resistance, lamp ratings and battery voltage must be above zero and within configured limits.
+- Resistance, including that of lamps, is from 0.1 Ω to 100 MΩ. Battery and lamp voltages are from 1 mV to 1 kV.
 - A lamp is treated as a fixed resistor of (rated voltage)² / rated power. Real lamp resistance changes with temperature; the UI notes this.
 - At most 100 components.
-- Names are limited to 30 characters.
+- Names are limited to 30 characters and cannot contain control characters such as line breaks.
 
 ### 4.4 Changes
 
@@ -236,7 +236,7 @@ Applying every change from `diff(a, b)` to `a` must give a circuit equivalent to
 2. Split the circuit into connected groups and pick one net in each as 0 V: a battery's negative side if there is one.
 3. For every other net, write Kirchhoff's current law: the currents flowing out add up to zero.
 4. For every battery and closed switch, add its current as an unknown and fix the voltage across it (0 V for a switch).
-5. Solve the linear equations by Gaussian elimination with partial pivoting.
+5. Solve the linear equations by Gauss–Jordan elimination with partial pivoting.
 6. Calculate each part's results from the net voltages.
 
 | Result | Equation |
