@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ChatTransport } from 'ai'
 import { useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { AssistantMessage } from '#/server/chat'
 import { exampleDocument } from '#/testing/documents'
@@ -11,13 +11,15 @@ import { createEditorStore } from './store'
 
 /** Stories never call the AI. */
 const transport: ChatTransport<AssistantMessage> = {
-  sendMessages: () => Promise.reject(new Error('AI is not set up here.')),
+  sendMessages: fn(() => Promise.reject(new Error('AI is not set up here.'))),
   reconnectToStream: () => Promise.resolve(null),
 }
 
-const EditorFor = ({ document, title }: { document: CircuitDocument; title: string }) => {
+type EditorForProps = { document: CircuitDocument; title: string; initialDescription?: string }
+
+const EditorFor = ({ document, title, initialDescription }: EditorForProps) => {
   const [store] = useState(() => createEditorStore(document))
-  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={transport} />
+  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={transport} initialDescription={initialDescription} />
 }
 
 const meta = {
@@ -31,6 +33,14 @@ const solve = (canvasElement: HTMLElement) => userEvent.click(within(canvasEleme
 
 export const NotSolved: Story = {}
 export const Empty: Story = { args: { document: emptyDocument, title: 'New circuit' } }
+export const SendsTheDescriptionItOpensWith: Story = {
+  args: { document: emptyDocument, title: 'New circuit', initialDescription: 'a battery and a lamp' },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent('AI is not set up here.')
+    await expect(within(canvasElement).getByText('a battery and a lamp')).toBeVisible()
+    await expect(transport.sendMessages).toHaveBeenCalledOnce()
+  },
+}
 export const LampsLit: Story = {
   play: async ({ canvasElement }) => {
     await solve(canvasElement)

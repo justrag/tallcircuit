@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { CHAT_LIMITS } from '#/application/chat'
 
 type Props = {
@@ -14,6 +14,9 @@ type Props = {
 export const DescribeForm = ({ label, isAnswer = false, isBusy = false, onSend, onStop }: Props) => {
   const [text, setText] = useState('')
   const id = useId()
+  const box = useRef<HTMLTextAreaElement>(null)
+  // Picks up what was typed before the page finished loading.
+  useEffect(() => { setText(box.current?.value ?? '') }, [])
   const canSend = text.trim() !== '' && !isBusy
   const send = () => {
     if (!canSend) return
@@ -25,7 +28,7 @@ export const DescribeForm = ({ label, isAnswer = false, isBusy = false, onSend, 
       <label htmlFor={id}>{label}</label>
       <div>
         <textarea
-          id={id} rows={2} value={text} maxLength={CHAT_LIMITS.messageLength}
+          ref={box} id={id} rows={2} value={text} maxLength={CHAT_LIMITS.messageLength}
           aria-describedby={`${id}-hint`}
           placeholder={isAnswer ? undefined : 'A 9 V battery, a 100 ohm resistor, then 220 ohm and 330 ohm in parallel'}
           onChange={(event) => { setText(event.target.value) }}

@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events'
 import { expect, test, type Page } from '@playwright/test'
 import recorded from '../evaluation/recorded-haiku.json' with { type: 'json' }
 import { handleChat } from '../src/server/chat'
@@ -95,4 +96,19 @@ test('the page shows how to type a resistance without the Ω sign', async ({ pag
   await value.fill('470 ohm')
   await page.keyboard.press('Enter')
   await expect(value).toHaveValue('470 Ω')
+})
+
+test('keeps what was typed before the page finished loading', async ({ page }) => {
+  // Holds every script back until the user has typed something.
+  const typed = new EventEmitter()
+  const hasTyped = once(typed, 'done')
+  await page.route('**/*.js', async (route) => {
+    await hasTyped
+    await route.continue()
+  })
+  await page.goto('/', { waitUntil: 'commit' })
+  await page.getByRole('textbox', { name: 'Describe your circuit' }).fill('a battery and a lamp')
+  await expect(page.getByRole('button', { name: 'Draw it' })).toBeDisabled()
+  typed.emit('done')
+  await expect(page.getByRole('button', { name: 'Draw it' })).toBeEnabled()
 })

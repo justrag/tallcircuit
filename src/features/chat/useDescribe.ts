@@ -1,6 +1,6 @@
 import { useChat } from '@ai-sdk/react'
 import type { ChatTransport } from 'ai'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { CHAT_LIMITS, type ChatMessage } from '#/application/chat'
 import type { Circuit } from '#/domain/circuit'
 import type { AssistantMessage } from '#/server/chat'
@@ -38,7 +38,6 @@ export const useDescribe = ({ transport, onCircuit, initial }: Options) => {
   const { messages, status, error, sendMessage, stop, setMessages, clearError } = useChat<AssistantMessage>({ transport })
   const [drawing, setDrawing] = useState<'no' | 'yes' | 'failed'>('no')
   const drawnId = useRef<string>(undefined)
-  const hasSentInitial = useRef(false)
   const isWaiting = status === 'submitted' || status === 'streaming'
   const drawn = lastCircuit(messages)
 
@@ -60,11 +59,14 @@ export const useDescribe = ({ transport, onCircuit, initial }: Options) => {
     setDrawing('no')
     void sendMessage({ text })
   }
+  const sendInitial = useEffectEvent(send)
   useEffect(() => {
-    if (initial === undefined || hasSentInitial.current) return
-    hasSentInitial.current = true
-    void sendMessage({ text: initial })
-  }, [initial, sendMessage])
+    if (initial === undefined) return undefined
+    // useChat cancels its request when React's strict mode restarts the component.
+    // Waiting a moment means only the start that lasts sends anything.
+    const timer = setTimeout(() => { sendInitial(initial) })
+    return () => { clearTimeout(timer) }
+  }, [initial])
 
   const last = messages.at(-1)
   const gaveUp = status === 'ready' && last?.role === 'assistant' && textOf(last) === '' && !lastCircuit([last])
