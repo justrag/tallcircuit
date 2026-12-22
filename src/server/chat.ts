@@ -1,6 +1,7 @@
 import { createUIMessageStreamResponse, toUIMessageStream, type LanguageModel } from 'ai'
 import { askAssistant } from '#/adapters/assistant'
-import { chatRequest } from '#/application/chat'
+import { chatRequest, recentMessages } from '#/application/chat'
+import { checkCircuit } from '#/application/documentSchema'
 
 export type { AssistantMessage } from '#/adapters/assistant'
 
@@ -19,7 +20,9 @@ export const handleChat = async (request: Request, model: LanguageModel | undefi
   if (!model) return problem(503, 'AI is not set up here. You can still draw circuits by hand.')
   const { success, data } = chatRequest.safeParse(await readJson(request))
   if (!success) return problem(400, 'This message cannot be sent. It may be empty or too long.')
-  const answer = askAssistant(model, data.messages, request.signal)
+  const circuit = data.circuit === undefined ? undefined : checkCircuit(data.circuit)
+  if (data.circuit !== undefined && !circuit) return problem(400, 'The AI cannot work with this circuit. Check that it has no more than 100 parts.')
+  const answer = askAssistant(model, { messages: recentMessages(data.messages), circuit: circuit?.components.length ? circuit : undefined }, request.signal)
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: answer.stream,

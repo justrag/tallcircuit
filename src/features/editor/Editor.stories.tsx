@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { ChatTransport } from 'ai'
+import type { ChatTransport, UIMessageChunk } from 'ai'
 import { useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { circuitFrom, type Circuit } from '#/domain/circuit'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { AssistantMessage } from '#/server/chat'
 import { exampleDocument } from '#/testing/documents'
+import { followUp } from '#/testing/followUp'
 import { runElkInWorker } from '../canvas/elk'
 import { Editor, type Saving } from './Editor'
 import { createEditorStore } from './store'
@@ -15,13 +17,17 @@ const transport: ChatTransport<AssistantMessage> = {
   reconnectToStream: () => Promise.resolve(null),
 }
 
-type EditorForProps = { document: CircuitDocument; title: string; initialDescription?: string; saving?: Partial<Saving> }
+type EditorForProps = { document: CircuitDocument; title: string; initialDescription?: string; saving?: Partial<Saving>; proposed?: Circuit; chat?: ChatTransport<AssistantMessage> }
 
 const notSaved: Saving = { saved: undefined, isBusy: false, isOutdated: false, error: undefined, onSave: fn(), onSaveCopy: fn(), onDiscard: fn(), onRename: fn() }
 
-const EditorFor = ({ document, title, initialDescription, saving }: EditorForProps) => {
-  const [store] = useState(() => createEditorStore(document))
-  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={transport} initialDescription={initialDescription} saving={{ ...notSaved, ...saving }} />
+const EditorFor = ({ document, title, initialDescription, saving, proposed, chat = transport }: EditorForProps) => {
+  const [store] = useState(() => {
+    const created = createEditorStore(document)
+    if (proposed) created.getState().actions.propose(proposed)
+    return created
+  })
+  return <Editor store={store} title={title} original={document} runElk={runElkInWorker} transport={chat} initialDescription={initialDescription} saving={{ ...notSaved, ...saving }} />
 }
 
 const meta = {
@@ -117,4 +123,54 @@ export const SavedInAnotherTab: Story = {
 }
 export const SavingFailed: Story = {
   args: { document: savedDocument, title: 'Bridge', saving: { ...project, error: 'Projects are not available at the moment. Your unsaved changes are still in this browser.' } },
+}
+export const Reviewing: Story = {
+  args: { document: followUp.before, title: 'Series and parallel', proposed: followUp.after },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('was 9 V')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Undo' })).toBeDisabled()
+    await expect(canvas.getByRole('button', { name: 'Add lamp' })).toBeDisabled()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Accept changes to R3, S1' }))
+    await expect(canvas.queryByText('new')).toBeNull()
+    await userEvent.click(canvas.getByRole('checkbox', { name: 'Accept changes to R3, S1' }))
+    await expect(canvas.getByText('new')).toBeVisible()
+  },
+}
+export const ReviewingARemoval: Story = {
+  args: { document: followUp.before, title: 'Series and parallel', proposed: circuitFrom(followUp.before.circuit.components.filter(({ name }) => name !== 'R3')) },
+  play: async ({ canvasElement }) => { await expect(within(canvasElement).getByText('removed')).toBeVisible() },
+}
+
+/** Answers every message with the same suggestion. */
+const suggesting: ChatTransport<AssistantMessage> = {
+  sendMessages: fn(() => Promise.resolve(new ReadableStream<UIMessageChunk>({
+    start: (controller) => {
+      const chunks: readonly UIMessageChunk[] = [
+        { type: 'start' },
+        { type: 'tool-input-available', toolCallId: 'call', toolName: 'propose_changes', input: { parts: [] } },
+        { type: 'tool-output-available', toolCallId: 'call', output: { ok: true, value: followUp.after } },
+        { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: 'I suggest 12 V and a switch.' }, { type: 'text-end', id: 't' },
+        { type: 'finish' },
+      ]
+      chunks.forEach((chunk) => { controller.enqueue(chunk) })
+      controller.close()
+    },
+  }))),
+  reconnectToStream: () => Promise.resolve(null),
+}
+export const AsksForAChangeAndAcceptsPartOfIt: Story = {
+  args: { document: followUp.before, title: 'Series and parallel', chat: suggesting },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Ask for a change' }), '12 V and a switch{Enter}')
+    await userEvent.click(await canvas.findByRole('checkbox', { name: 'Accept changes to R3, S1' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Accept 1 of 2' }))
+    await expect(canvas.getByRole('textbox', { name: 'Value of V1' })).toHaveValue('12 V')
+    await expect(canvas.queryByText('S1')).toBeNull()
+    // The answer stays in the conversation, but its suggestion must not open again.
+    await expect(canvas.getByText('I suggest 12 V and a switch.')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Undo' }))
+    await expect(canvas.queryByRole('heading', { name: 'Suggested changes' })).toBeNull()
+  },
 }

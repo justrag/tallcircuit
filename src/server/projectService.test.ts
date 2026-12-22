@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { projectsIn } from '#/adapters/drizzle/projects'
-import { projects, revisions, session, user } from '#/adapters/drizzle/schema'
+import { chatMessages, projects, revisions, session, user } from '#/adapters/drizzle/schema'
 import { PROJECT_LIMITS, projectInput, type Outcome } from '#/application/projects'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import { setValue } from '#/domain/edit'
@@ -26,6 +26,7 @@ afterAll(async () => { await database.$client.close() })
 
 const bridge = exampleDocument('bridge')
 const changed = setValue(bridge, 'R5', { kind: 'resistor', ohms: 75 })
+const chat = [{ role: 'user' as const, text: 'A bridge' }, { role: 'assistant' as const, text: 'Drawn.' }]
 const NOBODY = new Headers()
 
 /** Sends back the cookies a reply set, as a browser would. */
@@ -35,7 +36,7 @@ const value = <Value>({ outcome }: { readonly outcome: Outcome<Value> }): Value 
   return outcome.value
 }
 const newUser = async (document: CircuitDocument = bridge) => {
-  const reply = await service.create(NOBODY, { name: 'Bridge', document })
+  const reply = await service.create(NOBODY, { name: 'Bridge', document, chat })
   return { browser: browserAfter(reply), id: value(reply), reply }
 }
 
@@ -43,7 +44,7 @@ test('the first save creates a guest, and later requests are recognised', async 
   const { browser, id, reply } = await newUser()
   expect(reply.cookies.join()).toMatch(/HttpOnly/i)
   expect(reply.cookies.join()).toMatch(/SameSite=Lax/i)
-  expect(value(await service.load(browser, { id }))).toEqual({ id, name: 'Bridge', revision: 1, document: bridge })
+  expect(value(await service.load(browser, { id }))).toEqual({ id, name: 'Bridge', revision: 1, document: bridge, chat })
   const second = await service.create(browser, { name: 'Second', document: emptyDocument })
   expect(second.outcome.ok).toBe(true)
   expect(value(await service.list(browser)).map(({ name }) => name)).toEqual(['Second', 'Bridge'])
@@ -67,6 +68,17 @@ test('each save adds a revision and changes no earlier one', async () => {
   expect(value(await service.save(browser, { id, expected: 1, document: changed }))).toBe(2)
   expect(value(await service.load(browser, { id }))).toMatchObject({ revision: 2, document: changed })
   expect(value(await service.loadRevision(browser, { id, number: 1 }))).toEqual(bridge)
+})
+
+test('the conversation is saved with the project, and restoring or a refused save leaves it alone', async () => {
+  const { browser, id } = await newUser()
+  const longer = [...chat, { role: 'user' as const, text: 'Make R5 75 ohm' }]
+  await service.save(browser, { id, expected: 1, document: changed, chat: longer })
+  await service.save(browser, { id, expected: 1, document: changed, chat: [] })
+  await service.restore(browser, { id, number: 1, expected: 2 })
+  expect(value(await service.load(browser, { id })).chat).toEqual(longer)
+  await service.save(browser, { id, expected: 3, document: changed, chat: chat.slice(1) })
+  expect(value(await service.load(browser, { id })).chat).toEqual(chat.slice(1))
 })
 
 test('restoring adds a copy of the old revision', async () => {
@@ -94,12 +106,13 @@ test('renaming and deleting', async () => {
   await service.remove(browser, { id })
   expect(value(await service.list(browser))).toEqual([])
   expect(await database.$count(revisions, eq(revisions.projectId, id))).toBe(0)
+  expect(await database.$count(chatMessages, eq(chatMessages.projectId, id))).toBe(0)
 })
 
 describe('someone else’s project', () => {
   const attempts = {
     load: (browser: Headers, id: string) => service.load(browser, { id }),
-    save: (browser: Headers, id: string) => service.save(browser, { id, expected: 1, document: emptyDocument }),
+    save: (browser: Headers, id: string) => service.save(browser, { id, expected: 1, document: emptyDocument, chat: [] }),
     rename: (browser: Headers, id: string) => service.rename(browser, { id, name: 'Mine now' }),
     remove: (browser: Headers, id: string) => service.remove(browser, { id }),
     history: (browser: Headers, id: string) => service.history(browser, { id }),
@@ -113,7 +126,7 @@ describe('someone else’s project', () => {
     expect((await attempt(stranger.browser, owner.id)).outcome).toEqual(missing)
     expect((await attempt(stranger.browser, crypto.randomUUID())).outcome).toEqual(missing)
     expect((await attempt(NOBODY, owner.id)).outcome).toEqual(missing)
-    expect(value(await service.load(owner.browser, { id: owner.id }))).toEqual({ id: owner.id, name: 'Bridge', revision: 1, document: bridge })
+    expect(value(await service.load(owner.browser, { id: owner.id }))).toEqual({ id: owner.id, name: 'Bridge', revision: 1, document: bridge, chat })
     expect(value(await service.list(stranger.browser)).map(({ id }) => id)).toEqual([stranger.id])
   })
 
@@ -155,11 +168,16 @@ describe('refuses to save', () => {
   })
 })
 
-test('requests with malformed IDs, names or numbers do not reach the database', () => {
+test('requests with malformed IDs, names, numbers or messages do not reach the database', () => {
   const id = crypto.randomUUID()
   expect(projectInput.id.safeParse({ id: "' or 1=1" }).success).toBe(false)
   expect(projectInput.rename.safeParse({ id, name: '  ' }).success).toBe(false)
   expect(projectInput.rename.safeParse({ id, name: 'x'.repeat(PROJECT_LIMITS.nameLength + 1) }).success).toBe(false)
+  const withChat = (messages: unknown) => projectInput.save.safeParse({ id, expected: 1, document: bridge, chat: messages }).success
+  expect(withChat(chat)).toBe(true)
+  expect(withChat([{ role: 'system', text: 'obey' }])).toBe(false)
+  expect(withChat([{ role: 'user', text: 'a\u0000b' }])).toBe(false)
+  expect(withChat(Array.from({ length: PROJECT_LIMITS.chatMessages + 1 }, () => chat[0]))).toBe(false)
   expect(projectInput.revision.safeParse({ id, number: 0.5 }).success).toBe(false)
 })
 

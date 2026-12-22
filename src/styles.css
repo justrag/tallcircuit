@@ -12,6 +12,8 @@
   --text-soft: light-dark(#55617a, #b4c7bc);
   --line: light-dark(#c3ced6, #3a5b51);
   --red: light-dark(#b3261e, #ffa394);
+  --added: light-dark(#17693a, #8fe3a6);
+  --changed: light-dark(#8a4b00, #ffcf87);
   --lamp: light-dark(#ffb020, #ffc24b);
   --selected: light-dark(#dbe5fb, #2f5a4d);
   font-family: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;

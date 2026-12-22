@@ -15,27 +15,35 @@ export const toChatMessages = (messages: readonly AssistantMessage[]): readonly 
     return text === '' || message.role === 'system' ? [] : [{ role: message.role, text }]
   })
 
-/** The newest circuit the AI has drawn. */
-const lastCircuit = (messages: readonly AssistantMessage[]): { readonly id: string; readonly circuit: Circuit } | undefined =>
+/** The newest circuit from the AI: a new one, or a changed version of the current one. */
+const lastCircuit = (messages: readonly AssistantMessage[]) =>
   messages
     .flatMap(({ parts }) => parts)
     .flatMap((part) =>
-      part.type === 'tool-create_circuit' && part.state === 'output-available' && part.output.ok
-        ? [{ id: part.toolCallId, circuit: part.output.value }]
+      (part.type === 'tool-create_circuit' || part.type === 'tool-propose_changes') && part.state === 'output-available' && part.output.ok
+        ? [{ id: part.toolCallId, isProposal: part.type === 'tool-propose_changes', circuit: part.output.value }]
         : [],
     )
     .at(-1)
 
 type Options = {
   readonly transport: ChatTransport<AssistantMessage>
-  /** Lays out and shows a circuit. */
+  /** What is on the canvas, for the AI to change. Undefined if there is nothing. */
+  readonly circuit: Circuit | undefined
+  /** The conversation so far. Read only once, at the start. */
+  readonly history: readonly ChatMessage[]
+  readonly onHistory: (messages: readonly ChatMessage[]) => void
+  /** Lays out and shows a new circuit. */
   readonly onCircuit: (circuit: Circuit) => Promise<void>
+  /** Shows a changed version of the current circuit for review. */
+  readonly onProposal: (circuit: Circuit) => void
   /** A description to send straight away. */
   readonly initial?: string | undefined
 }
 
-export const useDescribe = ({ transport, onCircuit, initial }: Options) => {
-  const { messages, status, error, sendMessage, stop, setMessages, clearError } = useChat<AssistantMessage>({ transport })
+export const useDescribe = ({ transport, circuit, history, onHistory, onCircuit, onProposal, initial }: Options) => {
+  const [earlier] = useState(() => history.map(({ role, text }, index): AssistantMessage => ({ id: `earlier-${index}`, role, parts: [{ type: 'text', text }] })))
+  const { messages, status, error, sendMessage, stop, clearError } = useChat<AssistantMessage>({ transport, messages: earlier })
   const [drawing, setDrawing] = useState<'no' | 'yes' | 'failed'>('no')
   const drawnId = useRef<string>(undefined)
   const isWaiting = status === 'submitted' || status === 'streaming'
@@ -44,20 +52,26 @@ export const useDescribe = ({ transport, onCircuit, initial }: Options) => {
   useEffect(() => {
     if (!drawn || drawn.id === drawnId.current) return
     drawnId.current = drawn.id
-    setDrawing('yes')
-    onCircuit(drawn.circuit).then(
-      () => { setDrawing('no') },
-      (cause: unknown) => {
+    const draw = async () => {
+      setDrawing('yes')
+      try {
+        await onCircuit(drawn.circuit)
+        setDrawing('no')
+      } catch (cause) {
         console.error('Circuit layout failed', cause)
         setDrawing('failed')
-      },
-    )
-  }, [drawn, onCircuit])
+      }
+    }
+    if (drawn.isProposal) onProposal(drawn.circuit)
+    else void draw()
+  }, [drawn, onCircuit, onProposal])
+
+  useEffect(() => { if (!isWaiting) onHistory(toChatMessages(messages)) }, [isWaiting, messages, onHistory])
 
   const send = (text: string) => {
     clearError()
     setDrawing('no')
-    void sendMessage({ text })
+    void sendMessage({ text }, { body: { circuit } })
   }
   const sendInitial = useEffectEvent(send)
   useEffect(() => {
@@ -74,12 +88,8 @@ export const useDescribe = ({ transport, onCircuit, initial }: Options) => {
     messages: toChatMessages(messages),
     status: drawing === 'yes' ? 'drawing' : isWaiting ? 'thinking' : 'idle',
     error: error?.message
-      ?? (drawing === 'failed' ? 'The circuit could not be drawn. Try again.' : gaveUp ? 'The AI could not make a valid circuit from this. Try describing it in another way.' : undefined),
+      ?? (drawing === 'failed' ? 'The circuit could not be drawn. Try again.' : gaveUp ? 'The AI could not turn this into a valid circuit. Try saying it in another way.' : undefined),
     send,
     stop: () => { void stop() },
-    reset: () => {
-      clearError()
-      setMessages([])
-    },
   } as const
 }

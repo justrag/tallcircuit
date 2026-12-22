@@ -113,13 +113,15 @@ for (const example of ['bypass', 'series-parallel', 'switched-branch', 'bridge',
     await page.goto(`/edit?example=${example}`)
     await page.getByRole('button', { name: 'Add resistor' }).click()
     const added = page.locator('.react-flow__node.selected .part')
-    await expect(added).toBeInViewport({ ratio: 1 })
+    // Not exactly 1, because of rounding.
+    await expect(added).toBeInViewport({ ratio: 0.99 })
     const box = await added.boundingBox()
     const canvas = await page.locator('.canvas').boundingBox()
     if (!box || !canvas) throw new Error('The new part is not on screen')
     expect(box.x).toBeGreaterThanOrEqual(canvas.x)
     expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width)
     expect(box.y).toBeGreaterThanOrEqual(canvas.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(canvas.y + canvas.height)
     const touching = await page.locator('.react-flow__edge-path').evaluateAll((paths, { x, y, width, height }) =>
       paths.filter((path) => {
         if (!(path instanceof SVGPathElement)) return false

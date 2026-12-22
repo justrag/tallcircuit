@@ -4,7 +4,7 @@ import { DescribePanel } from './DescribePanel'
 
 const meta = {
   component: DescribePanel, title: 'Chat/DescribePanel',
-  args: { messages: [], status: 'idle', error: undefined, canDescribe: true, onSend: fn(), onStop: fn(), onClose: fn() },
+  args: { messages: [], status: 'idle', error: undefined, hasCircuit: false, isReviewing: false, onSend: fn(), onStop: fn() },
   decorators: [(Story) => <div style={{ position: 'relative', height: '26rem' }}><Story /></div>],
 } satisfies Meta<typeof DescribePanel>
 export default meta
@@ -38,11 +38,24 @@ export const MarkupIsOnlyText: Story = {
     await expect(within(canvasElement).queryByRole('link')).toBeNull()
   },
 }
+const drawn = [{ role: 'user', text: 'a battery and a lamp' }, { role: 'assistant', text: 'Drawn, with a 9 V battery and a 12 V, 6 W lamp that I assumed.' }] as const
+const longChat = [...drawn, { role: 'user', text: 'Make the battery 12 V' }, { role: 'assistant', text: 'I suggest 12 V for V1.' }] as const
 export const AfterDrawing: Story = {
-  args: { canDescribe: false, messages: [{ role: 'user', text: 'a battery and a lamp' }, { role: 'assistant', text: 'Drawn, with a 9 V battery and a 12 V, 6 W lamp that I assumed.' }] },
+  args: { hasCircuit: true, messages: drawn },
   play: async ({ canvasElement, args }) => {
-    await expect(within(canvasElement).queryByText('a battery and a lamp')).toBeNull()
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Close' }))
-    await expect(args.onClose).toHaveBeenCalled()
+    await userEvent.type(within(canvasElement).getByRole('textbox', { name: 'Ask for a change' }), 'battery to 12 V{Enter}')
+    await expect(args.onSend).toHaveBeenCalledWith('battery to 12 V')
   },
+}
+export const EarlierMessagesAreFolded: Story = {
+  args: { hasCircuit: true, messages: longChat },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('a battery and a lamp')).not.toBeVisible()
+    await userEvent.click(within(canvasElement).getByText('Earlier messages (2)'))
+    await expect(within(canvasElement).getByText('a battery and a lamp')).toBeVisible()
+  },
+}
+export const DuringAReview: Story = {
+  args: { hasCircuit: true, isReviewing: true, messages: longChat },
+  play: async ({ canvasElement }) => { await expect(within(canvasElement).queryByRole('textbox')).toBeNull() },
 }

@@ -1,6 +1,7 @@
 import type { Circuit, Component, ComponentId, NetId, PartKind, Terminal } from './circuit'
 import { emptyDocument, GRID, labelBox, snap, symbolBox, type CircuitDocument, type PlacedPart, type Rotation } from './document'
 import { boxesOverlap, crossesBox, segmentsOf, withMargin, type Point } from './geometry'
+import { firstFree } from './names'
 import { updateWires } from './routing'
 
 const PREFIX: Record<PartKind['kind'], string> = { battery: 'V', resistor: 'R', lamp: 'L', switch: 'S' }
@@ -11,10 +12,6 @@ const DEFAULTS: { readonly [Kind in PartKind['kind']]: Extract<PartKind, { kind:
   lamp: { kind: 'lamp', ratedVolts: 12, ratedWatts: 6 },
   switch: { kind: 'switch', closed: false },
 }
-
-/** The first name or ID with this prefix, counting from 1, that is not taken. */
-const firstFree = (prefix: string, taken: readonly string[], from = 1): string =>
-  taken.includes(`${prefix}${from}`) ? firstFree(prefix, taken, from + 1) : `${prefix}${from}`
 
 /** Drops nets that no longer join anything, then redraws wires that need it. */
 export const finish = (document: CircuitDocument): CircuitDocument => {
@@ -42,7 +39,7 @@ const isFree = ({ placement }: CircuitDocument, spot: PlacedPart): boolean => {
 }
 
 /** The nearest free place for a new part, searching outwards in rings. */
-const freeSpot = (document: CircuitDocument, near: Point, ring = 0): PlacedPart => {
+export const freeSpot = (document: CircuitDocument, near: Point, ring = 0): PlacedPart => {
   const step = 4 * GRID
   const offsets = Array.from({ length: 2 * ring + 1 }, (_, index) => (index - ring) * step)
   const spot = offsets

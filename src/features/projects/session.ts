@@ -1,3 +1,4 @@
+import type { ChatMessage } from '#/application/chat'
 import type { ProjectId } from '#/application/projects'
 import type { CircuitDocument } from '#/domain/document'
 import type { ProjectDraft } from '../editor/draftStorage'
@@ -11,7 +12,7 @@ export type Session = {
   readonly saved: CircuitDocument | undefined
 }
 
-type Loaded = { readonly revision: number; readonly document: CircuitDocument }
+type Loaded = { readonly revision: number; readonly document: CircuitDocument; readonly chat: readonly ChatMessage[] }
 
 export const isSaved = ({ store, saved }: Session): boolean => store.getState().history.present === saved
 
@@ -19,8 +20,8 @@ export const isSaved = ({ store, saved }: Session): boolean => store.getState().
 export const openSession = (loaded: Loaded, open: Session | undefined, draft: ProjectDraft | undefined): Session => {
   // Without unsaved changes, a newer revision from another tab simply replaces what was open.
   if (open && (open.revision >= loaded.revision || !isSaved(open))) return open
-  if (draft) return { store: createEditorStore(draft.document), revision: draft.revision, saved: undefined }
-  return { store: createEditorStore(loaded.document), revision: loaded.revision, saved: loaded.document }
+  if (draft) return { store: createEditorStore(draft.document, loaded.chat), revision: draft.revision, saved: undefined }
+  return { store: createEditorStore(loaded.document, loaded.chat), revision: loaded.revision, saved: loaded.document }
 }
 
 // Kept while the page is open, so the first save of a new circuit does not lose its undo history.

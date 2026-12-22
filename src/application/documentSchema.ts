@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Circuit } from '#/domain/circuit'
 import type { CircuitDocument } from '#/domain/document'
 import { updateWires } from '#/domain/routing'
 import { validate } from '#/domain/validate'
@@ -17,12 +18,14 @@ const component = z.discriminatedUnion('kind', [
   z.object({ ...common, kind: z.literal('switch'), closed: z.boolean() }),
 ])
 
+const circuitSchema = z.object({
+  schemaVersion: z.literal(1),
+  components: z.array(component),
+  nets: z.array(z.object({ id: text, name: text.optional() })),
+})
+
 const documentSchema = z.object({
-  circuit: z.object({
-    schemaVersion: z.literal(1),
-    components: z.array(component),
-    nets: z.array(z.object({ id: text, name: text.optional() })),
-  }),
+  circuit: circuitSchema,
   placement: z.object({
     parts: z.record(text, point.extend({ rotation: z.literal([0, 90, 180, 270]) })),
     wires: z.record(text, z.array(z.object({
@@ -31,6 +34,12 @@ const documentSchema = z.object({
     }))),
   }),
 })
+
+/** Checks a circuit that was received without its drawing. */
+export const checkCircuit = (data: unknown): Circuit | undefined => {
+  const { success, data: circuit } = circuitSchema.safeParse(data)
+  return success && validate(circuit).length === 0 ? circuit : undefined
+}
 
 /**
  * Checks stored or received data. Returns undefined unless it is a complete, valid document.

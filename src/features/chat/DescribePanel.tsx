@@ -6,34 +6,43 @@ type Props = {
   readonly messages: readonly ChatMessage[]
   readonly status: 'idle' | 'thinking' | 'drawing'
   readonly error: string | undefined
-  /** False once there is a circuit. Changing one in words is a separate feature. */
-  readonly canDescribe: boolean
+  /** True if there is a circuit to change. Otherwise a new one is described. */
+  readonly hasCircuit: boolean
+  /** True while the user decides about changes. Asking for more has to wait. */
+  readonly isReviewing: boolean
   readonly onSend: (text: string) => void
   readonly onStop: () => void
-  readonly onClose: () => void
 }
 
-const STATUS = { idle: undefined, thinking: 'Reading your description…', drawing: 'Drawing the circuit…' } as const
+const Message = ({ role, text }: ChatMessage) => (
+  <p data-role={role}><span className="visually-hidden">{role === 'user' ? 'You: ' : 'AI: '}</span>{text}</p>
+)
 
-export const DescribePanel = ({ messages, status, error, canDescribe, onSend, onStop, onClose }: Props) => {
+export const DescribePanel = ({ messages, status, error, hasCircuit, isReviewing, onSend, onStop }: Props) => {
   const isBusy = status !== 'idle'
-  const last = messages.at(-1)
-  // With a circuit on the canvas, only the closing remark is still useful.
-  const shown = canDescribe || isBusy ? messages : last?.role === 'assistant' ? [last] : []
-  const isEmpty = shown.length === 0 && error === undefined
-  if (!canDescribe && !isBusy && isEmpty) return null
+  // With a circuit on the canvas, the last question and answer are enough. The rest can be opened.
+  const lastQuestion = messages.findLastIndex(({ role }) => role === 'user')
+  const split = hasCircuit ? Math.max(lastQuestion, 0) : 0
+  const [earlier, recent] = [messages.slice(0, split), messages.slice(split)]
+  const purpose = hasCircuit ? 'change' : messages.length > 0 ? 'answer' : 'description'
+  const waiting = status === 'drawing' ? 'Drawing the circuit…' : hasCircuit ? 'Working out the changes…' : 'Reading your description…'
   return (
-    <section className="describe" aria-label="Describe a circuit">
-      <div className="describe-messages" aria-live="polite">
-        {shown.map(({ role, text }, index) => (
-          <p key={index} data-role={role}><span className="visually-hidden">{role === 'user' ? 'You: ' : 'AI: '}</span>{text}</p>
-        ))}
-        {STATUS[status] !== undefined && <p className="describe-status">{STATUS[status]}</p>}
+    <section className="describe" aria-label={hasCircuit ? 'Change the circuit in words' : 'Describe a circuit'}>
+      {/* Scrolls, so it has to be reachable by keyboard. */}
+      <div className="describe-messages" tabIndex={messages.length > 0 ? 0 : undefined} role="group" aria-label="Conversation">
+        {earlier.length > 0 && (
+          <details>
+            <summary>Earlier messages ({earlier.length})</summary>
+            {earlier.map((message, index) => <Message key={index} {...message} />)}
+          </details>
+        )}
+        <div aria-live="polite">
+          {recent.map((message, index) => <Message key={index} {...message} />)}
+          {isBusy && <p className="describe-status">{waiting}</p>}
+        </div>
         {error !== undefined && <p className="describe-error" role="alert">{error}</p>}
       </div>
-      {canDescribe || isBusy
-        ? <DescribeForm label={messages.length > 0 ? 'Your answer' : 'Describe your circuit'} isAnswer={messages.length > 0} isBusy={isBusy} onSend={onSend} onStop={onStop} />
-        : <button type="button" onClick={onClose}>Close</button>}
+      {!isReviewing && <DescribeForm purpose={purpose} isBusy={isBusy} onSend={onSend} onStop={onStop} />}
     </section>
   )
 }

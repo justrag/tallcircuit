@@ -1,11 +1,12 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 import { checkDocument } from '#/application/documentSchema'
+import type { ChatMessage } from '#/application/chat'
 import type { NewRevision, ProjectId, ProjectRepository, UserId } from '#/application/projects'
 import type { CircuitDocument } from '#/domain/document'
 import { fail, succeed } from '#/domain/result'
 import * as schema from './schema'
-import { projects, revisions } from './schema'
+import { chatMessages, projects, revisions } from './schema'
 
 /** Any PostgreSQL connection: a real server, or PGlite in tests. */
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>
@@ -19,17 +20,24 @@ const stored = (row: { readonly circuit: unknown; readonly placement: unknown })
   return document
 }
 
+/** Callers must have checked the owner, in the same transaction. */
+const storeChat = async (database: Pick<Database, 'insert' | 'delete'>, projectId: ProjectId, chat: readonly ChatMessage[]) => {
+  await database.delete(chatMessages).where(eq(chatMessages.projectId, projectId))
+  if (chat.length > 0) await database.insert(chatMessages).values(chat.map(({ role, text }, position) => ({ projectId, position, role, text })))
+}
+
 export const projectsIn = (database: Database): ProjectRepository => ({
   list: async (owner) => {
     const rows = await database.select().from(projects).where(eq(projects.ownerId, owner)).orderBy(desc(projects.savedAt), projects.id)
     return rows.map(({ id, name, currentRevision, savedAt }) => ({ id, name, revision: currentRevision, savedAt: savedAt.toISOString() }))
   },
 
-  create: (owner, name, { circuit, placement }) =>
+  create: (owner, name, { circuit, placement }, chat) =>
     database.transaction(async (transaction) => {
       const [created] = await transaction.insert(projects).values({ ownerId: owner, name, currentRevision: 1 }).returning({ id: projects.id })
       if (!created) throw new Error('The database did not return the new project.')
       await transaction.insert(revisions).values({ projectId: created.id, number: 1, circuit, placement })
+      await storeChat(transaction, created.id, chat)
       return created.id
     }),
 
@@ -39,10 +47,17 @@ export const projectsIn = (database: Database): ProjectRepository => ({
       .from(projects)
       .innerJoin(revisions, and(eq(revisions.projectId, projects.id), eq(revisions.number, projects.currentRevision)))
       .where(ownedBy(owner, id))
-    return row && { id, name: row.name, revision: row.revision, document: stored(row) }
+    if (!row) return undefined
+    const chat = await database
+      .select({ role: chatMessages.role, text: chatMessages.text })
+      .from(chatMessages)
+      .innerJoin(projects, eq(projects.id, chatMessages.projectId))
+      .where(ownedBy(owner, id))
+      .orderBy(chatMessages.position)
+    return { id, name: row.name, revision: row.revision, document: stored(row), chat }
   },
 
-  save: (owner, id, { expected, document: { circuit, placement }, restoredFrom }: NewRevision) =>
+  save: (owner, id, { expected, document: { circuit, placement }, restoredFrom, chat }: NewRevision) =>
     database.transaction(async (transaction) => {
       // Checking and moving the current revision is one statement, so of two saves at the same moment only one succeeds.
       const [updated] = await transaction
@@ -55,6 +70,7 @@ export const projectsIn = (database: Database): ProjectRepository => ({
         return fail(existing ? 'conflict' : 'not-found')
       }
       await transaction.insert(revisions).values({ projectId: id, number: expected + 1, circuit, placement, restoredFrom })
+      if (chat) await storeChat(transaction, id, chat)
       return succeed(expected + 1)
     }),
 

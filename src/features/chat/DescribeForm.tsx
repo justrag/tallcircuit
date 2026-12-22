@@ -1,17 +1,23 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CHAT_LIMITS } from '#/application/chat'
 
+const WORDS = {
+  description: { label: 'Describe your circuit', button: 'Draw it', example: 'A 9 V battery, a 100 ohm resistor, then 220 ohm and 330 ohm in parallel' },
+  // An example would be confusing when answering a question.
+  answer: { label: 'Your answer', button: 'Send', example: undefined },
+  change: { label: 'Ask for a change', button: 'Suggest changes', example: 'Put a switch next to R1 and make the battery 12 V' },
+} as const
+
 type Props = {
-  readonly label: string
-  /** True when answering a question, where an example circuit would be confusing. */
-  readonly isAnswer?: boolean
+  readonly purpose: keyof typeof WORDS
   readonly isBusy?: boolean
   readonly onSend: (text: string) => void
   readonly onStop?: () => void
 }
 
 /** Where the user describes a circuit. Enter sends; Shift and Enter start a new line. */
-export const DescribeForm = ({ label, isAnswer = false, isBusy = false, onSend, onStop }: Props) => {
+export const DescribeForm = ({ purpose, isBusy = false, onSend, onStop }: Props) => {
+  const { label, button, example } = WORDS[purpose]
   const [text, setText] = useState('')
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -30,7 +36,7 @@ export const DescribeForm = ({ label, isAnswer = false, isBusy = false, onSend, 
         <textarea
           ref={box} id={id} rows={2} value={text} maxLength={CHAT_LIMITS.messageLength}
           aria-describedby={`${id}-hint`}
-          placeholder={isAnswer ? undefined : 'A 9 V battery, a 100 ohm resistor, then 220 ohm and 330 ohm in parallel'}
+          placeholder={example}
           onChange={(event) => { setText(event.target.value) }}
           onKeyDown={(event) => {
             // While composing, Enter picks a suggestion from the keyboard.
@@ -41,9 +47,11 @@ export const DescribeForm = ({ label, isAnswer = false, isBusy = false, onSend, 
         />
         {isBusy && onStop
           ? <button key="stop" type="button" onClick={onStop}>Stop</button>
-          : <button key="send" type="submit" className="primary" disabled={!canSend}>{isAnswer ? 'Send' : 'Draw it'}</button>}
+          : <button key="send" type="submit" className="primary" disabled={!canSend}>{button}</button>}
       </div>
-      <p id={`${id}-hint`} className="describe-hint">For resistance, type “ohm” or “k”: 220 ohm, 4.7k.</p>
+      <p id={`${id}-hint`} className="describe-hint">
+        For resistance, type “ohm” or “k”: 220 ohm, 4.7k. {purpose === 'change' ? 'Your messages and the circuit are' : 'Your message is'} sent to Anthropic’s AI.
+      </p>
     </form>
   )
 }

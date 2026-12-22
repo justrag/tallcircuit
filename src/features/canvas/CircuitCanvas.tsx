@@ -6,9 +6,10 @@ import {
 } from '@xyflow/react'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { ComponentId, PartKind, Terminal } from '#/domain/circuit'
-import { boundsOf, GRID, junctionsOf, type CircuitDocument } from '#/domain/document'
+import { boundsOf, GRID, junctionsOf, labelBox, symbolBox, type CircuitDocument } from '#/domain/document'
 import { dropParts } from '#/domain/insert'
 import type { Point } from '#/domain/geometry'
+import type { Highlights } from '#/domain/review'
 import type { PartResult } from '#/domain/solve'
 import { CanvasActionsContext } from './CanvasActions'
 import { connectionHint } from './hint'
@@ -21,6 +22,8 @@ type Props = {
   readonly document: CircuitDocument
   readonly selection: Selection
   readonly results: ReadonlyMap<ComponentId, PartResult> | undefined
+  /** Changes to point out. */
+  readonly highlights?: Highlights | undefined
   readonly label: string
   readonly editable: boolean
   /** The view is fitted to the circuit again whenever this changes. */
@@ -34,6 +37,8 @@ type Props = {
 
 const ZOOM = { min: 0.3, max: 1.5 } as const
 const FIT_PADDING = 0.08
+/** Leaves the space at the top for the hint. */
+const HINT_PADDING = { top: '80px', right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING } as const
 
 /** Applies React Flow's "selected" and "deselected" events to a list of IDs. */
 const applySelection = (
@@ -50,15 +55,15 @@ const terminalOf = (componentId: string, handle: string | null): Terminal => ({ 
 
 /** Must be inside a ReactFlowProvider. */
 export const CircuitCanvas = ({
-  document, selection, results, label, editable, fitRequest, onSelect, onMove, onConnect, onSetValue, onToggleSwitch,
+  document, selection, results, highlights, label, editable, fitRequest, onSelect, onMove, onConnect, onSetValue, onToggleSwitch,
 }: Props) => {
-  const { setViewport } = useReactFlow()
+  const { setViewport, screenToFlowPosition } = useReactFlow()
   const container = useRef<HTMLDivElement>(null)
   // Positions while dragging. The document changes once, when the drag ends, so undo treats it as one step.
   const [dragged, setDragged] = useState<ReadonlyMap<ComponentId, Point>>()
   const shown = useMemo(() => (dragged ? dropParts(document, dragged) : document), [document, dragged])
-  const nodes = useMemo(() => toNodes(shown, selection.parts, results), [shown, selection.parts, results])
-  const edges = useMemo(() => toEdges(shown, selection.wires), [shown, selection.wires])
+  const nodes = useMemo(() => toNodes(shown, selection.parts, results, highlights), [shown, selection.parts, results, highlights])
+  const edges = useMemo(() => toEdges(shown, selection.wires, highlights?.rewired), [shown, selection.wires, highlights])
   const junctions = useMemo(() => junctionsOf(shown), [shown])
   const hint = editable ? connectionHint(shown.circuit) : undefined
   const actions = useMemo(() => (editable ? { setValue: onSetValue } : null), [editable, onSetValue])
@@ -67,10 +72,11 @@ export const CircuitCanvas = ({
   const isMovedByUser = useRef(false)
   const fit = useCallback(() => {
     isMovedByUser.current = false
-    const bounds = boundsOf(document)
+    const removed = Object.fromEntries((highlights?.removed ?? []).map(({ component, place }) => [`removed-${component.id}`, place]))
+    const bounds = boundsOf({ ...document, placement: { ...document.placement, parts: { ...document.placement.parts, ...removed } } })
     const size = container.current?.getBoundingClientRect()
-    if (bounds && size) void setViewport(getViewportForBounds(bounds, size.width, size.height, ZOOM.min, ZOOM.max, FIT_PADDING))
-  }, [document, setViewport])
+    if (bounds && size) void setViewport(getViewportForBounds(bounds, size.width, size.height, ZOOM.min, ZOOM.max, hint === undefined ? FIT_PADDING : HINT_PADDING))
+  }, [document, highlights, hint, setViewport])
   // Keeps the circuit in view when the space for it changes, unless the user has chosen their own view.
   const refit = useEffectEvent(() => { if (!isMovedByUser.current) fit() })
   useEffect(() => {
@@ -93,6 +99,20 @@ export const CircuitCanvas = ({
     fitted.current = fitRequest
     fit()
   }, [fitRequest, fit])
+
+  // A new part goes to the nearest free place, which can be outside the view. Then the view makes room for it.
+  const known = useRef(document.circuit.components)
+  useEffect(() => {
+    const before = new Set(known.current.map(({ id }) => id))
+    const added = document.circuit.components.filter(({ id }) => !before.has(id)).flatMap(({ id }) => document.placement.parts[id] ?? [])
+    known.current = document.circuit.components
+    const size = container.current?.getBoundingClientRect()
+    if (!size || added.length === 0) return
+    const [start, end] = [screenToFlowPosition({ x: size.left, y: size.top }), screenToFlowPosition({ x: size.right, y: size.bottom })]
+    const isVisible = added.flatMap((part) => [symbolBox(part), labelBox(part)])
+      .every(({ x, y, width, height }) => x >= start.x && y >= start.y && x + width <= end.x && y + height <= end.y)
+    if (!isVisible) fit()
+  }, [document, fit, screenToFlowPosition])
 
   const handleNodes = (changes: NodeChange<PartNode>[]) => {
     const moves = new Map(changes.flatMap((change) => (change.type === 'position' && change.position ? [[change.id, change.position] as const] : [])))

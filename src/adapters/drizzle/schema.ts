@@ -72,3 +72,11 @@ export const revisions = pgTable('revisions', {
   restoredFrom: integer('restored_from'),
   savedAt: time('saved_at').notNull().defaultNow(),
 }, (table) => [primaryKey({ columns: [table.projectId, table.number] })])
+
+/** The conversation with the AI that belongs to a project, in order. */
+export const chatMessages = pgTable('chat_messages', {
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+  text: text('text').notNull(),
+}, (table) => [primaryKey({ columns: [table.projectId, table.position] })])

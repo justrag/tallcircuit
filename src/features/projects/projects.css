@@ -12,9 +12,10 @@
 .page-list li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .page-list p { margin: 0.125rem 0 0; color: var(--text-soft); }
 .page-list a[aria-current] { text-decoration: none; }
-.page-list li:has(a[aria-current]) { background: var(--selected); box-shadow: -0.75rem 0 var(--selected), 0.75rem 0 var(--selected); }
+.page-list li:has(> div a[aria-current]) { background: var(--selected); box-shadow: -0.75rem 0 var(--selected), 0.75rem 0 var(--selected); }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 
+.history h2 { margin: 0 0 0.75rem; font-size: 1.125rem; }
 .history-columns { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
 .history-canvas { height: min(60dvh, 34rem); margin-bottom: 1rem; border: 1px solid var(--line); }
 @media (max-width: 47.99rem) {

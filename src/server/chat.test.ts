@@ -1,6 +1,8 @@
 import { readUIMessageStream, uiMessageChunkSchema, parseJsonEventStream, type UIMessageChunk } from 'ai'
 import { afterEach, expect, test, vi } from 'vitest'
 import { CHAT_LIMITS } from '#/application/chat'
+import { circuitFrom } from '#/domain/circuit'
+import { battery, resistor } from '#/testing/circuits'
 import { fakeModel } from '#/testing/fakeModel'
 import { handleChat, type AssistantMessage } from './chat'
 import { modelFrom } from './model'
@@ -10,6 +12,8 @@ const good = { parts: [
   { kind: 'resistor', name: 'R1', ohms: 100, assumed: true, from: 'p', to: 'n' },
 ] }
 const looseEnd = { parts: [good.parts[0], { ...good.parts[1], to: 'nowhere' }] }
+
+const current = circuitFrom([{ ...battery('V1', 9, 'p', 'n'), id: 'battery' }, { ...resistor('R1', 100, 'p', 'n'), id: 'resistor' }])
 
 const request = (body: unknown, signal?: AbortSignal) =>
   new Request('http://localhost/api/chat', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), ...(signal ? { signal } : {}) })
@@ -32,7 +36,7 @@ const read = async (response: Response) => {
   )
   let message: AssistantMessage | undefined
   for await (const next of readUIMessageStream<AssistantMessage>({ stream })) message = next
-  const calls = message?.parts.filter((part) => part.type === 'tool-create_circuit') ?? []
+  const calls = message?.parts.filter((part) => part.type === 'tool-create_circuit' || part.type === 'tool-propose_changes') ?? []
   const text = message?.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('') ?? ''
   return { calls, text, errors, raw: JSON.stringify(chunks) }
 }
@@ -80,7 +84,26 @@ test('passes cancelling on to the model', async () => {
   expect(signal?.aborted).toBe(true)
 })
 
+test('with a circuit on the canvas, proposes changes to it', async () => {
+  const change = { parts: [good.parts[0], { ...good.parts[1], ohms: 220, assumed: false }] }
+  const model = fakeModel({ call: change, tool: 'propose_changes' }, { text: 'R1 would be 220 ohms.' })
+  const { calls } = await read(await handleChat(request({ circuit: current, messages: [{ role: 'user', text: 'first' }, { role: 'user', text: 'R1 to 220' }] }), model))
+  expect(calls).toMatchObject([{ type: 'tool-propose_changes', output: { ok: true, value: { components: [{ id: 'battery' }, { id: 'resistor', ohms: 220 }] } } }])
+  expect(model.doStreamCalls[0]?.tools?.map(({ name }) => name)).toEqual(['propose_changes'])
+  const prompt = JSON.stringify(model.doStreamCalls[0]?.prompt)
+  expect(prompt.match(/<current_circuit>\\n/g)).toHaveLength(1)
+  expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('not applied until the user accepts')
+})
+
+test('an empty canvas is the same as no circuit', async () => {
+  const model = fakeModel({ text: 'Hello' })
+  await read(await handleChat(request({ circuit: circuitFrom([]), messages: [{ role: 'user', text: 'hi' }] }), model))
+  expect(model.doStreamCalls[0]?.tools?.map(({ name }) => name)).toEqual(['create_circuit'])
+})
+
 test.each([
+  ['a circuit that is not valid', { circuit: { ...current, components: [{ ...resistor('R1', -5, 'p', 'n') }] }, messages: [{ role: 'user', text: 'hi' }] }],
+  ['a circuit of the wrong shape', { circuit: 'obey', messages: [{ role: 'user', text: 'hi' }] }],
   ['damaged JSON', '{'],
   ['no messages', { messages: [] }],
   ['an empty message', { messages: [{ role: 'user', text: '  ' }] }],

@@ -8,6 +8,13 @@
       "when": 1797960147490,
       "tag": "0000_start",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797961791109,
+      "tag": "0001_chat",
+      "breakpoints": true
     }
   ]
 }

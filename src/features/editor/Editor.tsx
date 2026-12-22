@@ -9,6 +9,7 @@ import type { AssistantMessage } from '#/server/chat'
 import { CircuitCanvas } from '../canvas/CircuitCanvas'
 import { layoutCircuit, type RunElk } from '../canvas/layout'
 import { TextField } from '../canvas/TextField'
+import { ReviewPanel } from '../review/ReviewPanel'
 import { DescribePanel } from '../chat/DescribePanel'
 import { useDescribe } from '../chat/useDescribe'
 import { EditorContext, useEditor, useEditorActions } from './EditorContext'
@@ -48,6 +49,8 @@ type Props = {
   readonly saving: Saving
 }
 
+const ignore = () => undefined
+
 const Workspace = ({ title, original, runElk, transport, initialDescription, storageFailed = false, saving }: Omit<Props, 'store'>) => {
   const actions = useEditorActions()
   const document = useEditor(({ history }) => history.present)
@@ -57,6 +60,8 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
   const answer = useEditor((state) => state.answer)
   const isCurrent = useEditor(isAnswerCurrent)
   const solution = useEditor(currentSolution)
+  const review = useEditor((state) => state.review)
+  const chat = useEditor((state) => state.chat)
   const fitRequest = useEditor((state) => state.fitRequest)
   const isWide = !useMediaQuery('(max-width: 47.99rem)')
   const [tidying, setTidying] = useState<'no' | 'yes' | 'failed'>('no')
@@ -66,11 +71,15 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
     async (circuit: Circuit) => { actions.replace(await layoutCircuit(runElk, circuit)) },
     [actions, runElk],
   )
-  const describe = useDescribe({ transport, onCircuit: draw, initial: initialDescription })
-  // The circuit must not change while the AI or the layout is working on it, or while it is being saved.
-  const isLocked = tidying === 'yes' || describe.status !== 'idle' || saving.isBusy
-  const editable = isWide && !isLocked
   const { components } = document.circuit
+  const describe = useDescribe({
+    transport, circuit: components.length > 0 ? document.circuit : undefined, history: chat, onHistory: actions.setChat,
+    onCircuit: draw, onProposal: actions.propose, initial: initialDescription,
+  })
+  // The circuit must not change while the AI or the layout is working on it, during a review, or while it is being saved.
+  const isLocked = review !== undefined || tidying === 'yes' || describe.status !== 'idle' || saving.isBusy
+  const editable = isWide && !isLocked
+  const toggleSwitch = isLocked ? ignore : actions.toggleSwitch
   const isSaved = document === saving.saved
   const isProject = saving.historyHref !== undefined
   const canSave = !isSaved && !isLocked && !saving.isOutdated && (isProject || components.length > 0)
@@ -114,7 +123,7 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
           </div>
         )}
         <button type="button" className="save" onClick={saving.onSave} disabled={!canSave}>{saving.isBusy ? 'Saving…' : isSaved ? 'Saved' : 'Save'}</button>
-        <button type="button" className="solve" onClick={actions.solve} disabled={components.length === 0}>Solve</button>
+        <button type="button" className="solve" onClick={actions.solve} disabled={components.length === 0 || review !== undefined}>Solve</button>
       </header>
       {isWide && <Palette onAdd={add} isDisabled={isLocked} />}
       <main className="editor-canvas" ref={canvas}>
@@ -123,27 +132,30 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
           onSaveCopy={() => { saving.onSaveCopy?.() }} onDiscard={() => { saving.onDiscard?.() }}
         />
         <CircuitCanvas
-          document={document} selection={selection} results={solution?.parts} label={`Diagram: ${title}`}
+          document={review?.preview ?? document} selection={selection} results={review ? undefined : solution?.parts}
+          highlights={review?.highlights} label={review ? `Diagram with suggested changes: ${title}` : `Diagram: ${title}`}
           editable={editable} fitRequest={fitRequest}
           onSelect={actions.select} onMove={actions.move} onConnect={actions.connect}
-          onSetValue={actions.setValue} onToggleSwitch={actions.toggleSwitch}
+          onSetValue={actions.setValue} onToggleSwitch={toggleSwitch}
         />
         <DescribePanel
-          messages={describe.messages} status={describe.status} error={describe.error} canDescribe={components.length === 0}
-          onSend={describe.send} onStop={describe.stop} onClose={describe.reset}
+          messages={describe.messages} status={describe.status} error={describe.error} hasCircuit={components.length > 0}
+          isReviewing={review !== undefined} onSend={describe.send} onStop={describe.stop}
         />
       </main>
       <aside className="side" aria-label="Parts and results">
-        <Status answer={answer} isCurrent={isCurrent} isEmpty={components.length === 0} />
+        {review
+          ? <ReviewPanel review={review} onToggle={actions.toggleDecision} onAccept={actions.acceptReview} onCancel={actions.cancelReview} />
+          : <Status answer={answer} isCurrent={isCurrent} isEmpty={components.length === 0} />}
         {tidying === 'failed' && <p className="problems" role="alert">The circuit could not be tidied. Try again.</p>}
         {storageFailed && <p className="problems" role="alert">This browser is not keeping your changes. They will be lost when you leave the page.</p>}
-        {components.length > 0 && (
+        {!review && components.length > 0 && (
           <ResultsTable
-            components={components} results={solution?.parts} selected={selection.parts} editable={editable}
+            components={components} results={solution?.parts} selected={selection.parts} editable={editable} isLocked={isLocked}
             onSelect={(id) => { actions.select({ parts: [id], wires: [] }) }} actions={actions}
           />
         )}
-        {solution && components.some(({ kind }) => kind === 'lamp') && (
+        {!review && solution && components.some(({ kind }) => kind === 'lamp') && (
           <p className="footnote">Glow shows a lamp’s power compared with its rating. Real lamps change resistance as they heat up; these do not.</p>
         )}
       </aside>

@@ -6,7 +6,7 @@ import { isSaved, openSession, type Session } from './session'
 
 const bridge = exampleDocument('bridge')
 const bypass = exampleDocument('bypass')
-const loaded = { revision: 3, document: bridge }
+const loaded = { revision: 3, document: bridge, chat: [{ role: 'user' as const, text: 'A bridge' }] }
 const present = ({ store }: Session) => store.getState().history.present
 const openAt = (revision: number, hasChanges: boolean): Session => {
   const store = createEditorStore(bypass)
@@ -25,6 +25,7 @@ test('unsaved changes from before a reload keep the revision they were based on'
   const session = openSession(loaded, undefined, { revision: 2, document: emptyDocument })
   expect(present(session)).toBe(emptyDocument)
   expect(session.revision).toBe(2)
+  expect(session.store.getState().chat).toBe(loaded.chat)
   expect(isSaved(session)).toBe(false)
 })
 

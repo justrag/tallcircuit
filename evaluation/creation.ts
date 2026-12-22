@@ -2,15 +2,13 @@ import type { Circuit, PartKind } from '../src/domain/circuit'
 import { circuitFrom } from '../src/domain/circuit'
 import { examples } from '../src/domain/examples'
 
-export type CreationCase = {
-  readonly id: string
-  readonly prompt: string
-  readonly expected:
-    /** Any of these circuits is right. Where order in a series does not matter, each order is listed. */
-    | { readonly kind: 'circuit'; readonly anyOf: readonly Circuit[]; readonly assumed: number }
-    /** The right answer is words: a question, or an explanation that mentions one of these. */
-    | { readonly kind: 'reply'; readonly mentions: RegExp }
-}
+export type Expected =
+  /** Any of these circuits is right. Where order in a series does not matter, each order is listed. */
+  | { readonly kind: 'circuit'; readonly anyOf: readonly Circuit[]; readonly assumed: number | 'any' }
+  /** The right answer is words: a question, or an explanation that mentions one of these and does not match `avoids`. */
+  | { readonly kind: 'reply'; readonly mentions: RegExp; readonly avoids?: RegExp }
+
+export type CreationCase = { readonly id: string; readonly prompt: string; readonly expected: Expected }
 
 const battery = (volts: number): PartKind => ({ kind: 'battery', volts })
 const resistor = (ohms: number): PartKind => ({ kind: 'resistor', ohms })

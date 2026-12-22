@@ -2,7 +2,8 @@ import type { Circuit, Component, NetId, PartKind } from './circuit'
 
 const near = (p: number, q: number) => Math.abs(p - q) <= 1e-6 * Math.max(Math.abs(p), Math.abs(q))
 
-const sameKind = (p: PartKind, q: PartKind): boolean => {
+/** True if two parts are of the same kind and have the same value, allowing for rounding. */
+export const sameKind = (p: PartKind, q: PartKind): boolean => {
   switch (p.kind) {
     case 'battery': return q.kind === 'battery' && near(p.volts, q.volts)
     case 'resistor': return q.kind === 'resistor' && near(p.ohms, q.ohms)

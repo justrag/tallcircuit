@@ -1,7 +1,7 @@
 import { simulateReadableStream, type LanguageModel } from 'ai'
 import { MockLanguageModelV4, mockValues } from 'ai/test'
 
-export type FakeStep = { readonly call: unknown } | { readonly text: string } | { readonly error: string }
+export type FakeStep = { readonly call: unknown; readonly tool?: 'create_circuit' | 'propose_changes' } | { readonly text: string } | { readonly error: string }
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -21,7 +21,7 @@ export const fakeModel = (...steps: readonly [FakeStep, ...FakeStep[]]): MockLan
         stream: simulateReadableStream({
           chunks: [
             ...(isCall
-              ? [{ type: 'tool-call' as const, toolCallId: callId(), toolName: 'create_circuit', input: JSON.stringify(step.call) }]
+              ? [{ type: 'tool-call' as const, toolCallId: callId(), toolName: step.tool ?? 'create_circuit', input: JSON.stringify(step.call) }]
               : [
                   { type: 'text-start' as const, id: 't' },
                   { type: 'text-delta' as const, id: 't', delta: step.text },

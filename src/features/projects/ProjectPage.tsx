@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { readDocument } from '#/application/documentSchema'
-import type { Outcome, Project } from '#/application/projects'
+import { chatToSave, type Outcome, type Project } from '#/application/projects'
 import { createProject, loadProject, renameProject, saveProject } from '#/server/projects'
 import { runElkInWorker } from '../canvas/elk'
 import { chatTransport } from '../chat/transport'
@@ -13,7 +13,7 @@ import { describeError, useRequest } from './useRequest'
 const open = (project: Project, session: Session | undefined): Session => {
   const document = readDocument(project.document)
   if (!document) throw new Error('The server sent a damaged project.')
-  return openSession({ revision: project.revision, document }, session, loadProjectDraft(window.localStorage, project.id))
+  return openSession({ revision: project.revision, document, chat: project.chat }, session, loadProjectDraft(window.localStorage, project.id))
 }
 
 /** The editor for a saved project. It runs only in the browser. */
@@ -39,7 +39,7 @@ export const ProjectPage = ({ loaded }: { readonly loaded: Project }) => {
 
   const save = async () => {
     const document = store.getState().history.present
-    const outcome = await run<number>(() => saveProject({ data: { id, expected: revision, document } }))
+    const outcome = await run<number>(() => saveProject({ data: { id, expected: revision, document, chat: chatToSave(store.getState().chat) } }))
     if (outcome.ok) {
       removeProjectDraft(window.localStorage, id)
       setSession({ store, revision: outcome.value, saved: document })
@@ -47,7 +47,7 @@ export const ProjectPage = ({ loaded }: { readonly loaded: Project }) => {
   }
   const saveCopy = async () => {
     const document = store.getState().history.present
-    const outcome = await run<string>(() => createProject({ data: { name, document } }))
+    const outcome = await run<string>(() => createProject({ data: { name, document, chat: chatToSave(store.getState().chat) } }))
     if (!outcome.ok) return
     keepSession(outcome.value, { store, revision: 1, saved: document })
     await navigate({ to: '/projects/$projectId', params: { projectId: outcome.value } })

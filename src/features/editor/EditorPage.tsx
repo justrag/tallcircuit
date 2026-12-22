@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
 import type { Example } from '#/domain/examples'
+import { chatToSave } from '#/application/projects'
 import { createProject } from '#/server/projects'
 import { runElkInWorker } from '../canvas/elk'
 import { layoutCircuit } from '../canvas/layout'
@@ -48,7 +49,7 @@ export const EditorPage = ({ example, initialDescription }: { readonly example: 
   /** Turns the draft into a project, and continues editing it there. */
   const save = async (store: EditorStore) => {
     const document = store.getState().history.present
-    const outcome = await run<string>(() => createProject({ data: { name: title, document } }))
+    const outcome = await run<string>(() => createProject({ data: { name: title, document, chat: chatToSave(store.getState().chat) } }))
     if (!outcome.ok) return
     keepSession(outcome.value, { store, revision: 1, saved: document })
     await navigate({ to: '/projects/$projectId', params: { projectId: outcome.value }, replace: true })

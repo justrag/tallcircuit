@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { exampleDocument } from '#/testing/documents'
 import { RouterDecorator } from '#/testing/RouterDecorator'
+import { removeParts, setValue } from '#/domain/edit'
 import { HistoryView } from './HistoryView'
 
 const meta = {
@@ -39,3 +40,14 @@ export const UnsavedChangesAreNotLostSilently: Story = {
   },
 }
 export const VersionMissing: Story = { args: { shown: undefined, error: 'This version does not exist.' } }
+const bridge = exampleDocument('bridge')
+const older = { number: 1, document: bridge }
+export const Comparing: Story = {
+  args: { shown: { number: 2, document: removeParts(setValue(bridge, 'R1', { kind: 'resistor', ohms: 75 }), ['R5']) }, compared: older },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('heading', { name: 'Changes from version 1 to version 2' })).toBeVisible()
+    await expect(within(canvasElement).getByText('Removed')).toBeVisible()
+    await expect(await within(canvasElement).findByText('removed')).toBeVisible()
+  },
+}
+export const ComparingTheSame: Story = { args: { shown: { number: 3, document: bridge }, compared: older } }

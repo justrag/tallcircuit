@@ -2,28 +2,35 @@ import { z } from 'zod'
 import type { CircuitDocument } from '#/domain/document'
 import { fail, succeed, type Result } from '#/domain/result'
 import { LIMITS } from '#/domain/validate'
+import { chatMessage, type ChatMessage } from './chat'
 import { checkDocument } from './documentSchema'
 
-export const PROJECT_LIMITS = { nameLength: 80, projects: 100, revisions: 500, documentBytes: 500_000 } as const
+export const PROJECT_LIMITS = { nameLength: 80, projects: 100, revisions: 500, documentBytes: 500_000, chatMessages: 200 } as const
 
 export type UserId = string
 export type ProjectId = string
 
 /** Times are ISO 8601 text, because they travel from the server to the browser. */
 export type ProjectSummary = { readonly id: ProjectId; readonly name: string; readonly revision: number; readonly savedAt: string }
-export type Project = { readonly id: ProjectId; readonly name: string; readonly revision: number; readonly document: CircuitDocument }
+export type Project = { readonly id: ProjectId; readonly name: string; readonly revision: number; readonly document: CircuitDocument; readonly chat: readonly ChatMessage[] }
 export type RevisionSummary = { readonly number: number; readonly savedAt: string; readonly restoredFrom?: number }
 
 /** A project that belongs to someone else is reported as not found, so nobody can learn that it exists. */
 export type ProjectError = 'not-found' | 'conflict' | 'too-many' | 'invalid' | 'unavailable'
 export type Outcome<Value> = Result<Value, ProjectError>
 
-export type NewRevision = { readonly expected: number; readonly document: CircuitDocument; readonly restoredFrom?: number }
+export type NewRevision = {
+  readonly expected: number
+  readonly document: CircuitDocument
+  readonly restoredFrom?: number
+  /** The whole conversation, which replaces the stored one. Without it, the stored one stays. */
+  readonly chat?: readonly ChatMessage[] | undefined
+}
 
 /** Where projects are kept. Every operation takes the owner and must touch only that owner's projects. */
 export type ProjectRepository = {
   readonly list: (owner: UserId) => Promise<readonly ProjectSummary[]>
-  readonly create: (owner: UserId, name: string, document: CircuitDocument) => Promise<ProjectId>
+  readonly create: (owner: UserId, name: string, document: CircuitDocument, chat: readonly ChatMessage[]) => Promise<ProjectId>
   readonly load: (owner: UserId, id: ProjectId) => Promise<Project | undefined>
   /** Adds a revision only if `expected` is still the current one. Returns the new number. */
   readonly save: (owner: UserId, id: ProjectId, revision: NewRevision) => Promise<Result<number, 'not-found' | 'conflict'>>
@@ -40,14 +47,20 @@ export const readProjectName = (text: string): Result<string, string> => {
   return success ? succeed(data) : fail(`Enter a name of 1 to ${PROJECT_LIMITS.nameLength} characters.`)
 }
 
+/** The newest part of a conversation that can be saved with a project. */
+export const chatToSave = (chat: readonly ChatMessage[]): ChatMessage[] => chat.slice(-PROJECT_LIMITS.chatMessages)
+
+/** PostgreSQL cannot store the character U+0000. */
+const storedMessage = chatMessage.refine(({ text }) => !text.includes('\u0000'))
+const chat = z.array(storedMessage).max(PROJECT_LIMITS.chatMessages).optional()
 const id = z.uuid()
 const revision = z.int().positive()
 
 /** What each operation accepts from the browser. The document is checked separately, by the use case. */
 export const projectInput = {
   id: z.object({ id }),
-  create: z.object({ name: projectName, document: z.unknown() }),
-  save: z.object({ id, expected: revision, document: z.unknown() }),
+  create: z.object({ name: projectName, document: z.unknown(), chat }),
+  save: z.object({ id, expected: revision, document: z.unknown(), chat }),
   rename: z.object({ id, name: projectName }),
   revision: z.object({ id, number: revision }),
   restore: z.object({ id, number: revision, expected: revision }),
@@ -62,12 +75,12 @@ const documentToSave = (data: unknown): CircuitDocument | undefined => {
 const found = <Value>(value: Value | undefined): Outcome<Value> => (value === undefined ? fail('not-found') : succeed(value))
 
 export const createProject = async (
-  projects: ProjectRepository, owner: UserId, input: { readonly name: string; readonly document: unknown },
+  projects: ProjectRepository, owner: UserId, input: { readonly name: string; readonly document: unknown; readonly chat?: readonly ChatMessage[] | undefined },
 ): Promise<Outcome<ProjectId>> => {
   const document = documentToSave(input.document)
   if (!document) return fail('invalid')
   if ((await projects.list(owner)).length >= PROJECT_LIMITS.projects) return fail('too-many')
-  return succeed(await projects.create(owner, input.name, document))
+  return succeed(await projects.create(owner, input.name, document, input.chat ?? []))
 }
 
 export const loadProject = async (projects: ProjectRepository, owner: UserId, project: ProjectId): Promise<Outcome<Project>> =>
@@ -75,12 +88,12 @@ export const loadProject = async (projects: ProjectRepository, owner: UserId, pr
 
 export const saveProject = async (
   projects: ProjectRepository, owner: UserId,
-  input: { readonly id: ProjectId; readonly expected: number; readonly document: unknown },
+  input: { readonly id: ProjectId; readonly expected: number; readonly document: unknown; readonly chat?: readonly ChatMessage[] | undefined },
 ): Promise<Outcome<number>> => {
   const document = documentToSave(input.document)
   if (!document) return fail('invalid')
   if (input.expected >= PROJECT_LIMITS.revisions) return fail('too-many')
-  return projects.save(owner, input.id, { expected: input.expected, document })
+  return projects.save(owner, input.id, { expected: input.expected, document, chat: input.chat })
 }
 
 export const loadRevision = async (

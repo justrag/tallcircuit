@@ -34,12 +34,13 @@ test.skipIf(!isRunning)('of many saves at the same moment, exactly one succeeds'
     await database.insert(schema.user).values({ id: 'u', name: 'u', email: 'u@example.com', emailVerified: false, createdAt: now, updatedAt: now })
     const projects = projectsIn(database)
     const document = exampleDocument('bridge')
-    const id = await projects.create('u', 'Bridge', document)
+    const id = await projects.create('u', 'Bridge', document, [])
     for (const expected of [1, 2, 3]) {
-      const results = await Promise.all(Array.from({ length: 10 }, () => projects.save('u', id, { expected, document })))
+      const results = await Promise.all(Array.from({ length: 10 }, () => projects.save('u', id, { expected, document, chat: [{ role: 'user', text: `save ${expected}` }] })))
       expect(results.filter(({ ok }) => ok)).toEqual([{ ok: true, value: expected + 1 }])
       expect(results.filter(({ ok }) => !ok)).toEqual(Array.from({ length: 9 }, () => ({ ok: false, error: 'conflict' })))
     }
+    expect((await projects.load('u', id))?.chat).toEqual([{ role: 'user', text: 'save 3' }])
     expect((await projects.listRevisions('u', id)).map(({ number }) => number)).toEqual([4, 3, 2, 1])
   } finally {
     await database.$client.end()

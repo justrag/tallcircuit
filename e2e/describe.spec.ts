@@ -46,7 +46,7 @@ test('on a phone, the reply does not cover the results', async ({ page }) => {
   await page.goto('/edit')
   await page.getByRole('textbox', { name: 'Describe your circuit' }).fill('A bridge')
   await page.getByRole('button', { name: 'Draw it' }).click()
-  await expect(page.getByRole('button', { name: 'Close' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Ask for a change' })).toBeVisible()
   const [canvas, reply, results] = await Promise.all(['.canvas', '.describe', '.side'].map((name) => page.locator(name).boundingBox()))
   if (!canvas || !reply || !results) throw new Error('Something is not on screen')
   expect(canvas.height).toBeGreaterThan(400)
@@ -111,4 +111,60 @@ test('keeps what was typed before the page finished loading', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Draw it' })).toBeDisabled()
   typed.emit('done')
   await expect(page.getByRole('button', { name: 'Draw it' })).toBeEnabled()
+})
+
+const CHANGE = 'Put a switch in the 330 ohm branch and make the battery 12 V.'
+const askForChange = async (page: Page) => {
+  const { 'switch-in-branch': answer } = recorded.changes
+  const requests = await answerWith(page, { call: answer.call, tool: 'propose_changes' }, { text: answer.text })
+  await page.goto('/edit?example=series-parallel')
+  await page.getByRole('textbox', { name: 'Ask for a change' }).fill(CHANGE)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Suggested changes' })).toBeVisible()
+  return requests
+}
+
+test('worked example 2.2: review both changes, accept, solve and undo', async ({ page }) => {
+  const requests = await askForChange(page)
+  expect(JSON.parse(requests[0] ?? '')).toMatchObject({ circuit: { components: [{ name: 'V1', volts: 9 }, {}, {}, {}] }, messages: [{ text: CHANGE }] })
+  await expect(page.getByText('9 V → 12 V')).toBeVisible()
+  await page.getByRole('button', { name: 'Accept' }).click()
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByRole('row', { name: /R1/ })).toContainText('37.5 mA')
+  await page.getByRole('switch', { name: 'S1 closed' }).click()
+  await expect(page.getByRole('row', { name: /R1/ })).toContainText('51.72 mA')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.part')).toHaveCount(4)
+})
+
+test('one change can be accepted without the other', async ({ page }) => {
+  await askForChange(page)
+  await page.getByRole('checkbox', { name: 'Accept changes to R3, S1' }).click()
+  await expect(page.locator('.part')).toHaveCount(4)
+  await page.getByRole('button', { name: 'Accept 1 of 2' }).click()
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByRole('row', { name: /R3/ })).toContainText('20.69 mA')
+})
+
+test('cancelling leaves the circuit as it was, and the next request says so', async ({ page }) => {
+  const requests = await askForChange(page)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('.part')).toHaveCount(4)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
+  await page.getByRole('textbox', { name: 'Ask for a change' }).fill('Only the battery, please')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => requests.length).toBe(2)
+  expect(JSON.parse(requests[1] ?? '')).toMatchObject({ circuit: { components: [{ volts: 9 }, {}, {}, {}] }, messages: [{ role: 'user' }, { role: 'assistant' }, { role: 'user' }] })
+})
+
+test('the conversation is saved with the project', async ({ page }) => {
+  await askForChange(page)
+  await page.getByRole('button', { name: 'Accept' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.waitForURL(/\/projects\//)
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(CHANGE)).toBeVisible()
+  await expect(page.locator('.part')).toHaveCount(5)
 })

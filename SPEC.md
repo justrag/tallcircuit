@@ -143,9 +143,10 @@ The landing page has a prompt box and a few example descriptions. Submitting ope
 
 Follow-up requests to a non-empty circuit produce a review, not an immediate edit.
 
-- Added, removed and changed parts are marked by icon and label as well as colour.
+- Added, removed and changed parts are marked by icon and label as well as colour. New wires are thicker. A part that replaces another takes its place and says so; other new parts go near what they connect to. Parts that stay do not move.
 - A list shows each change with old and new values. It is built from the changes themselves; the AI's explanation is shown separately.
-- Each change can be switched on or off. Changes that depend on each other switch together, with a note saying why.
+- Each decision has one checkbox. Changes that depend on each other share it, with a note saying why: without the others, a wire would lead nowhere or two parts would have the same name.
+- The diagram follows the checkboxes at once. **Cancel** leaves the circuit as it was.
 - Accepting applies the selection to the draft as one undo step.
 - The canvas is read-only from sending the request until the review is finished or cancelled, so a proposal can never be out of date.
 
@@ -155,6 +156,7 @@ Follow-up requests to a non-empty circuit produce a review, not an immediate edi
 - The first save creates a guest account, if there is none, and the project. Trying the app creates nothing on the server.
 - The project list and the history page let users rename, delete, view and restore.
 - The unsaved draft is also kept in browser storage, with the revision it is based on, to survive a reload.
+- The conversation with the AI is saved with the project on **Save** and deleted with it. A change to the conversation alone does not count as an unsaved change.
 - Two revisions can be compared in the same diff view. Restoring one creates a new revision.
 - If another tab saved first, the user can save as a new project or discard their draft.
 
@@ -217,11 +219,11 @@ A stored path is kept while it still reaches its terminals and avoids every part
 ### 4.4 Changes
 
 ```ts
-type Change = { id: ChangeId; dependsOn: ChangeId[] } & (
+type Change = { id: string; componentId: ComponentId } & (
   | { kind: 'add'; component: Component }
-  | { kind: 'remove'; componentId: ComponentId }
-  | { kind: 'update'; componentId: ComponentId; before: Properties; after: Properties }
-  | { kind: 'rewire'; componentId: ComponentId; terminal: 'a' | 'b'; from: NetId; to: NetId }
+  | { kind: 'remove'; component: Component }
+  | { kind: 'update'; before: Properties; after: Properties }
+  | { kind: 'rewire'; before: Terminals; after: Terminals }
 )
 ```
 
@@ -229,13 +231,15 @@ type Change = { id: ChangeId; dependsOn: ChangeId[] } & (
 
 Pure functions, shared by browser and server:
 
-- `diff(before, after)` → changes
-- `applyChanges(circuit, changes)` → circuit or errors
+- `align(before, after, partBefore)` → `after` with the IDs of `before`, and nets paired by the ends they share
+- `diff(before, after)` → changes, for circuits that share IDs
+- `groupChanges(before, changes)` → groups that can be accepted separately
+- `applyChanges(circuit, changes)` → circuit
 - `validate(circuit)` → problems
 - `solve(circuit)` → results or errors
 - `toSpice(circuit)` → text
 
-Applying every change from `diff(a, b)` to `a` must give a circuit equivalent to `b`.
+Applying every change from `diff(a, b)` to `a` must give a circuit equivalent to `b`. Applying any choice of groups must give a valid circuit, with no loose end that neither circuit had.
 
 ## 5. Solver
 
@@ -342,7 +346,7 @@ Configurable starting values:
 - The Anthropic account has a small prepaid balance with auto-reload off.
 - Over the limit, live AI is switched off with an explanation. Recorded examples, editing and solving keep working.
 
-At $0.10 per million input tokens and $0.50 per million output tokens, creating a circuit costs about $0.0007 (measured with Haiku 5.5: on average 4,700 tokens in and 500 out). That is roughly 350 requests a day within the cap. Follow-up changes will cost more, because the current circuit is sent too; measure them when they exist.
+At $0.10 per million input tokens and $0.50 per million output tokens, creating a circuit costs about $0.0007 (measured with Haiku 5.5: on average 4,700 tokens in and 500 out). Changing a circuit of five parts costs about $0.0008 (5,900 in and 450 out), because the circuit is sent too. That is roughly 300 requests a day within the cap.
 
 ### 7.4 Evaluation
 
@@ -425,7 +429,7 @@ Besides Better Auth's own tables:
 |---|---|
 | `projects` | Owner, name, current revision |
 | `revisions` | Project, number, circuit, placement, revision it was restored from, time |
-| `chat_messages` | Project, role, content, time |
+| `chat_messages` | Project, position, role, text |
 | `ai_usage` | User, hashed IP address, model, tokens, cost, time |
 
 Revisions are never edited. Saving checks the expected current revision in the same transaction. A user can have 100 projects of 500 revisions. Stored JSON is validated when read.

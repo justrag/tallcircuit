@@ -40,6 +40,8 @@ export default defineConfig(
     rules: {
       'functional/no-classes': 'error',
       'functional/no-this-expressions': 'error',
+      // A leading underscore marks a value that is taken out only to leave it behind.
+      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
       // TanStack Router's way to show a "not found" page.
       '@typescript-eslint/only-throw-error': ['error', { allow: [{ from: 'package', package: '@tanstack/router-core', name: 'NotFoundError' }] }],

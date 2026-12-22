@@ -24,6 +24,8 @@ type Props = {
   readonly results: ReadonlyMap<ComponentId, PartResult> | undefined
   readonly selected: readonly ComponentId[]
   readonly editable: boolean
+  /** Switches work even where nothing else can be edited, except while the circuit must not change. */
+  readonly isLocked?: boolean
   readonly onSelect: (id: ComponentId) => void
   readonly actions: TableActions
 }
@@ -50,12 +52,12 @@ const parseName = (components: readonly Component[], id: ComponentId, text: stri
   return succeed(name)
 }
 
-const Value = ({ component, editable, actions }: { component: Component; editable: boolean; actions: TableActions }) => {
+const Value = ({ component, editable, isLocked, actions }: { component: Component; editable: boolean; isLocked: boolean; actions: TableActions }) => {
   const text = describeValue(component)
   if (component.kind === 'switch')
     return (
       <button
-        type="button" role="switch" className="switch-button" aria-checked={component.closed}
+        type="button" role="switch" className="switch-button" aria-checked={component.closed} disabled={isLocked}
         aria-label={`${component.name} closed`} onClick={() => { actions.toggleSwitch(component.id) }}
       >
         {text}
@@ -81,7 +83,7 @@ const Amount = ({ value, unit }: { value: number | undefined; unit: string }) =>
 
 const ARIA_SORT = { asc: 'ascending', desc: 'descending', false: 'none' } as const
 
-export const ResultsTable = ({ components, results, selected, editable, onSelect, actions }: Props) => {
+export const ResultsTable = ({ components, results, selected, editable, isLocked = false, onSelect, actions }: Props) => {
   const data = useMemo(() => components.map((component): Row => ({ component, result: results?.get(component.id) })), [components, results])
   const table = useTable({ features, columns, data, getRowId: ({ component }) => component.id })
 
@@ -120,7 +122,7 @@ export const ResultsTable = ({ components, results, selected, editable, onSelect
                 />
               ) : component.name}
             </th>
-            <td><Value component={component} editable={editable} actions={actions} /></td>
+            <td><Value isLocked={isLocked} component={component} editable={editable} actions={actions} /></td>
             <td>{result && <Amount value={result.volts} unit="V" />}</td>
             <td>{result && <Amount value={result.amps} unit="A" />}</td>
             <td>

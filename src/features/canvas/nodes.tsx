@@ -6,13 +6,14 @@ import { toSvgPath } from '#/domain/geometry'
 import { parseValue, TYPING_EXAMPLES } from '#/domain/parse'
 import { glowOf } from '#/domain/solve'
 import { useCanvasActions } from './CanvasActions'
+import { MarkIcon } from './MarkIcon'
 import { PartSymbol } from './PartSymbol'
 import { TextField } from './TextField'
 import { handleSide, type PartNode, type WireEdge } from './toFlow'
 
 const percent = (fraction: number) => `${Number((fraction * 100).toPrecision(3))}%`
 
-const Part = ({ data: { component, rotation, result, loose }, selected }: NodeProps<PartNode>) => {
+const Part = ({ data: { component, rotation, result, loose, mark }, selected }: NodeProps<PartNode>) => {
   const actions = useCanvasActions()
   const [editing, setEditing] = useState(false)
   const glow = result && glowOf(component, result)
@@ -21,7 +22,7 @@ const Part = ({ data: { component, rotation, result, loose }, selected }: NodePr
   const canType = actions !== null && component.kind !== 'switch'
 
   return (
-    <div className="part" style={symbolSize({ x: 0, y: 0, rotation })} data-selected={selected} data-upright={rotation % 180 === 0}>
+    <div className="part" style={symbolSize({ x: 0, y: 0, rotation })} data-selected={selected} data-upright={rotation % 180 === 0} data-mark={mark?.kind}>
       {glow !== undefined && <div className="glow" style={{ opacity: Math.min(glow, 1) }} />}
       <PartSymbol part={component} rotation={rotation} glow={Math.min(glow ?? 0, 1)} current={flow} />
       <div className="part-label" onDoubleClick={canType ? () => { setEditing(true) } : undefined}>
@@ -38,6 +39,7 @@ const Part = ({ data: { component, rotation, result, loose }, selected }: NodePr
         ) : (
           <span className="part-value">{describeValue(component)}</span>
         )}
+        {mark && <span className="part-mark"><MarkIcon kind={mark.kind} />{mark.text}</span>}
         {result && glow === undefined && <span className="part-result">{formatQuantity(Math.abs(result.amps), 'A', 3)}</span>}
         {glow !== undefined && (
           <span className="part-result" data-overloaded={overloaded}>

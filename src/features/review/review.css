@@ -1,0 +1,16 @@
+.review h2 { margin: 0; font-size: 1.125rem; }
+.review h2:focus-visible { outline: none; }
+.review > p { margin: 0.25rem 0 0.75rem; color: var(--text-soft); }
+.review ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.review li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; padding-block: 0.75rem; border-bottom: 1px solid var(--line); }
+.review li > input { width: 1.25rem; height: 1.25rem; margin: 0.125rem 0 0; accent-color: var(--ink); }
+.review li[data-rejected='true'] .change { opacity: 0.7; text-decoration: line-through; }
+.review-note { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--text-soft); }
+.review-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+.review-actions button { padding: 0.5rem 1rem; border: 1px solid var(--ink); border-radius: 6px; background: none; cursor: pointer; }
+.review-actions .primary { font-weight: 700; color: var(--on-ink); background: var(--ink); }
+.review-actions button:disabled { opacity: 0.45; cursor: default; }
+
+.change + .change { margin-top: 0.5rem; }
+.change p { margin: 0; overflow-wrap: anywhere; }
+.change-label { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.25rem; font-size: 0.875rem; font-weight: 650; color: var(--mark); }
