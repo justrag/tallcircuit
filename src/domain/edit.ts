@@ -1,6 +1,6 @@
 import type { Circuit, Component, ComponentId, NetId, PartKind, Terminal } from './circuit'
 import { emptyDocument, GRID, labelBox, snap, symbolBox, type CircuitDocument, type PlacedPart, type Rotation } from './document'
-import { boxesOverlap, type Point } from './geometry'
+import { boxesOverlap, crossesBox, segmentsOf, type Box, type Point } from './geometry'
 import { updateWires } from './routing'
 
 const PREFIX: Record<PartKind['kind'], string> = { battery: 'V', resistor: 'R', lamp: 'L', switch: 'S' }
@@ -31,10 +31,22 @@ const withComponents = (circuit: Circuit, change: (component: Component) => Comp
   components: circuit.components.map(change),
 })
 
-const isFree = (document: CircuitDocument, spot: PlacedPart): boolean =>
-  Object.values(document.placement.parts).every((part) =>
-    [symbolBox(part), labelBox(part)].every((box) => !boxesOverlap(box, symbolBox(spot)) && !boxesOverlap(box, labelBox(spot))),
+const withMargin = ({ x, y, width, height }: Box, margin: number): Box => ({
+  x: x - margin,
+  y: y - margin,
+  width: width + 2 * margin,
+  height: height + 2 * margin,
+})
+
+/** True if a part here would keep a clear gap around it, so it cannot look connected to anything. */
+const isFree = ({ placement }: CircuitDocument, spot: PlacedPart): boolean => {
+  const needed = [symbolBox(spot), labelBox(spot)].map((box) => withMargin(box, GRID))
+  const taken = Object.values(placement.parts).flatMap((part) => [symbolBox(part), labelBox(part)])
+  const wires = Object.values(placement.wires).flatMap((branches) => branches.flatMap(({ points }) => segmentsOf(points)))
+  return needed.every(
+    (area) => !taken.some((box) => boxesOverlap(box, area)) && !wires.some((segment) => crossesBox(segment, area)),
   )
+}
 
 /** The nearest free place for a new part, searching outwards in rings. */
 const freeSpot = (document: CircuitDocument, near: Point, ring = 0): PlacedPart => {

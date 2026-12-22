@@ -107,3 +107,26 @@ for (const [width, height] of [[1280, 720], [1024, 768], [800, 900], [390, 800]]
     }
   })
 }
+
+for (const example of ['bypass', 'series-parallel', 'switched-branch', 'bridge', 'nested']) {
+  test(`a part added to ${example} is visible and touches no wire`, async ({ page }) => {
+    await page.goto(`/edit?example=${example}`)
+    await page.getByRole('button', { name: 'Add resistor' }).click()
+    const added = page.locator('.react-flow__node.selected')
+    await expect(added).toBeInViewport({ ratio: 1 })
+    const box = await added.boundingBox()
+    const canvas = await page.locator('.canvas').boundingBox()
+    if (!box || !canvas) throw new Error('The new part is not on screen')
+    expect(box.x).toBeGreaterThanOrEqual(canvas.x)
+    expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width)
+    expect(box.y).toBeGreaterThanOrEqual(canvas.y)
+    const touching = await page.locator('.react-flow__edge-path').evaluateAll((paths, { x, y, width, height }) =>
+      paths.filter((path) => {
+        if (!(path instanceof SVGPathElement)) return false
+        const toScreen = path.getScreenCTM()
+        return Array.from({ length: Math.ceil(path.getTotalLength()) + 1 }, (_, at) => path.getPointAtLength(at).matrixTransform(toScreen ?? undefined))
+          .some((point) => point.x > x - 4 && point.x < x + width + 4 && point.y > y - 4 && point.y < y + height + 4)
+      }).length, box)
+    expect(touching).toBe(0)
+  })
+}

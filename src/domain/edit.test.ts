@@ -1,8 +1,9 @@
 import * as fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import { terminalsOnNet, type Terminal } from './circuit'
-import { emptyDocument, type CircuitDocument } from './document'
+import { emptyDocument, GRID, labelBox, symbolBox, type CircuitDocument } from './document'
 import { addPart, connect, disconnect, moveParts, removeParts, renamePart, rotateParts, setValue } from './edit'
+import { boxesOverlap, crossesBox, segmentsOf } from './geometry'
 import { solve } from './solve'
 import { countWiresThroughParts, expectConnected, expectPartsApart } from '#/testing/drawing'
 
@@ -124,6 +125,26 @@ test('any sequence of edits leaves a consistent, fully drawn circuit', async () 
     { numRuns: 400 },
   )
 }, 30_000)
+
+test('a new part appears clear of every part, label and wire, wherever it is added', async () => {
+  const before = buildExample()
+  const others = Object.values(before.placement.parts).flatMap((part) => [symbolBox(part), labelBox(part)])
+  await fc.assert(
+    fc.property(spot, (near) => {
+      const { document, id } = addPart(before, 'resistor', near)
+      const part = document.placement.parts[id]
+      if (!part) throw new Error('The new part is not placed')
+      const wires = Object.values(document.placement.wires).flat().flatMap(({ points }) => segmentsOf(points))
+      ;[symbolBox(part), labelBox(part)].forEach(({ x, y, width, height }) => {
+        const around = { x: x - GRID, y: y - GRID, width: width + 2 * GRID, height: height + 2 * GRID }
+        expect(others.filter((box) => boxesOverlap(box, around))).toEqual([])
+        expect(wires.filter((segment) => crossesBox(segment, around))).toEqual([])
+      })
+      expect(document.placement.wires).toEqual(before.placement.wires)
+    }),
+    { numRuns: 300 },
+  )
+})
 
 test('the router almost always avoids parts when they are spread out', async () => {
   const layouts = await fc.sample(fc.array(fc.tuple(index, index), { minLength: 6, maxLength: 9 }), { numRuns: 200, seed: 7 })
