@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { countDistinct, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { projectsIn } from '#/adapters/drizzle/projects'
 import { chatMessages, projects, revisions, session, user } from '#/adapters/drizzle/schema'
@@ -17,9 +17,11 @@ let service: ReturnType<typeof createProjectService>
 
 beforeAll(async () => {
   database = await testDatabase()
+  const accounts = createAccounts(database, { secret: 'x'.repeat(32), appUrl: 'http://localhost:3000' })
   service = createProjectService({
     projects: projectsIn(database),
-    accounts: createAccounts(database, { secret: 'x'.repeat(32), appUrl: 'http://localhost:3000' }),
+    accounts,
+    newGuest: () => accounts.createGuest(),
   })
 }, 30_000)
 afterAll(async () => { await database.$client.close() })
@@ -186,4 +188,16 @@ test('damaged stored data is reported as our fault, not shown', async () => {
   const { browser, id } = await newUser()
   await database.update(revisions).set({ circuit: { broken: true } }).where(eq(revisions.projectId, id))
   await expect(service.load(browser, { id })).rejects.toThrow('not a valid document')
+})
+
+test('the size of an owner counts only their own projects', async () => {
+  const { browser } = await newUser()
+  await newUser()
+  const [mine] = await database.select({ owner: projects.ownerId }).from(projects).where(eq(projects.id, value(await service.list(browser))[0]?.id ?? ''))
+  const [all] = await database.select({ owners: countDistinct(projects.ownerId) }).from(projects)
+  const bytes = await projectsIn(database).storedBytes(mine?.owner ?? '')
+  expect(bytes).toBeGreaterThan(100)
+  expect(bytes).toBeLessThan(20_000)
+  expect(all?.owners).toBeGreaterThan(1)
+  expect(await projectsIn(database).storedBytes('nobody')).toBe(0)
 })

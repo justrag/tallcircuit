@@ -22,3 +22,6 @@
   .history-columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .history-columns section { order: -1; }
 }
+
+.account { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.account .row-actions { justify-content: start; }

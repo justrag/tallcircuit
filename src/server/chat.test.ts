@@ -45,14 +45,14 @@ afterEach(() => { vi.restoreAllMocks() })
 
 test('draws a circuit and then comments on it', async () => {
   const model = fakeModel({ call: good }, { text: 'Done.' })
-  const { calls, text } = await read(await handleChat(ask('a battery and a resistor'), model))
+  const { calls, text } = await read(await handleChat(ask('a battery and a resistor'), () => ({ model: model })))
   expect(calls).toMatchObject([{ state: 'output-available', output: { ok: true, value: { components: [{ name: 'V1' }, { name: 'R1', assumed: true }] } } }])
   expect(text).toBe('Done.')
 })
 
 test('gives the model its mistakes to correct', async () => {
   const model = fakeModel({ call: looseEnd }, { call: { parts: [{ kind: 'capacitor' }] } }, { call: good }, { text: 'Done.' })
-  const { calls } = await read(await handleChat(ask('…'), model))
+  const { calls } = await read(await handleChat(ask('…'), () => ({ model: model })))
   expect(model.doStreamCalls).toHaveLength(4)
   expect(calls.at(-1)).toMatchObject({ output: { ok: true } })
   expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('Only R1 is connected to the point')
@@ -61,14 +61,14 @@ test('gives the model its mistakes to correct', async () => {
 
 test('stops a model that never gets it right', async () => {
   const model = fakeModel({ call: looseEnd })
-  const { calls } = await read(await handleChat(ask('…'), model))
+  const { calls } = await read(await handleChat(ask('…'), () => ({ model: model })))
   expect(calls).toHaveLength(CHAT_LIMITS.steps)
   expect(model.doStreamCalls).toHaveLength(CHAT_LIMITS.steps)
 })
 
 test('does not show the details of a failure to the user', async () => {
   const log = vi.spyOn(console, 'error').mockReturnValue()
-  const { errors, raw } = await read(await handleChat(ask('…'), fakeModel({ error: 'secret-detail' })))
+  const { errors, raw } = await read(await handleChat(ask('…'), () => ({ model: fakeModel({ error: 'secret-detail' }) })))
   expect(errors).toEqual(['The AI did not answer. Try again in a moment.'])
   expect(raw).not.toContain('secret-detail')
   expect(log).toHaveBeenCalled()
@@ -77,7 +77,7 @@ test('does not show the details of a failure to the user', async () => {
 test('passes cancelling on to the model', async () => {
   const controller = new AbortController()
   const model = fakeModel({ text: 'Hello' })
-  await read(await handleChat(request({ messages: [{ role: 'user', text: 'hi' }] }, controller.signal), model))
+  await read(await handleChat(request({ messages: [{ role: 'user', text: 'hi' }] }, controller.signal), () => ({ model: model })))
   const signal = model.doStreamCalls[0]?.abortSignal
   expect(signal?.aborted).toBe(false)
   controller.abort()
@@ -87,7 +87,7 @@ test('passes cancelling on to the model', async () => {
 test('with a circuit on the canvas, proposes changes to it', async () => {
   const change = { parts: [good.parts[0], { ...good.parts[1], ohms: 220, assumed: false }] }
   const model = fakeModel({ call: change, tool: 'propose_changes' }, { text: 'R1 would be 220 ohms.' })
-  const { calls } = await read(await handleChat(request({ circuit: current, messages: [{ role: 'user', text: 'first' }, { role: 'user', text: 'R1 to 220' }] }), model))
+  const { calls } = await read(await handleChat(request({ circuit: current, messages: [{ role: 'user', text: 'first' }, { role: 'user', text: 'R1 to 220' }] }), () => ({ model: model })))
   expect(calls).toMatchObject([{ type: 'tool-propose_changes', output: { ok: true, value: { components: [{ id: 'battery' }, { id: 'resistor', ohms: 220 }] } } }])
   expect(model.doStreamCalls[0]?.tools?.map(({ name }) => name)).toEqual(['propose_changes'])
   const prompt = JSON.stringify(model.doStreamCalls[0]?.prompt)
@@ -97,7 +97,7 @@ test('with a circuit on the canvas, proposes changes to it', async () => {
 
 test('an empty canvas is the same as no circuit', async () => {
   const model = fakeModel({ text: 'Hello' })
-  await read(await handleChat(request({ circuit: circuitFrom([]), messages: [{ role: 'user', text: 'hi' }] }), model))
+  await read(await handleChat(request({ circuit: circuitFrom([]), messages: [{ role: 'user', text: 'hi' }] }), () => ({ model: model })))
   expect(model.doStreamCalls[0]?.tools?.map(({ name }) => name)).toEqual(['create_circuit'])
 })
 
@@ -112,13 +112,13 @@ test.each([
   ['no question at the end', { messages: [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'hi' }] }],
 ])('refuses %s without calling the model', async (_, body) => {
   const model = fakeModel({ text: 'Hello' })
-  expect((await handleChat(request(body), model)).status).toBe(400)
+  expect((await handleChat(request(body), () => ({ model: model }))).status).toBe(400)
   expect(model.doStreamCalls).toHaveLength(0)
 })
 
 test('without an API key, live AI is off', async () => {
-  expect(modelFrom({})).toBeUndefined()
-  const response = await handleChat(ask('hi'), modelFrom({}))
+  expect(modelFrom(undefined)).toBeUndefined()
+  const response = await handleChat(ask('hi'), () => ({ model: modelFrom(undefined) }))
   expect(response.status).toBe(503)
   expect(await response.text()).toMatch(/not set up/)
 })

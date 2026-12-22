@@ -59,3 +59,16 @@ export const DuringAReview: Story = {
   args: { hasCircuit: true, isReviewing: true, messages: longChat },
   play: async ({ canvasElement }) => { await expect(within(canvasElement).queryByRole('textbox')).toBeNull() },
 }
+
+const question = 'Put a switch in the 330 ohm branch and make the battery 12 V.'
+export const Recorded: Story = {
+  args: {
+    messages: [{ role: 'user', text: 'A 9 V battery and three resistors' }, { role: 'assistant', text: 'I drew the circuit. Select Solve to see the results.' }],
+    hasCircuit: true, recording: { next: question, onPlay: fn() },
+  },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: /Play the next question/ }))
+    await expect(args.recording?.onPlay).toHaveBeenCalledExactlyOnceWith(question)
+    await expect(args.onSend).not.toHaveBeenCalled()
+  },
+}

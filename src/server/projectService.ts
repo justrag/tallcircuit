@@ -6,6 +6,7 @@ import {
 import type { CircuitDocument } from '#/domain/document'
 import { fail, succeed } from '#/domain/result'
 import type { Accounts } from './auth'
+import type { NewGuest } from './gate'
 
 type Input<Name extends keyof typeof projectInput> = z.infer<(typeof projectInput)[Name]>
 
@@ -18,10 +19,10 @@ export type History = { readonly name: string; readonly current: number; readonl
  * Everything the browser can do with projects.
  * The owner always comes from the request's own cookie, never from what the browser says.
  */
-export const createProjectService = ({ projects, accounts }: { readonly projects: ProjectRepository; readonly accounts: Accounts }) => {
+export const createProjectService = ({ projects, accounts, newGuest }: { readonly projects: ProjectRepository; readonly accounts: Accounts; readonly newGuest: NewGuest }) => {
   const asOwner = async <Value>(headers: Headers, ifNobody: Outcome<Value>, work: (owner: UserId) => Promise<Outcome<Value>>): Promise<Reply<Value>> => {
-    const { userId, cookies } = await accounts.identify(headers)
-    return { outcome: userId === undefined ? ifNobody : await work(userId), cookies }
+    const { user, cookies } = await accounts.identify(headers)
+    return { outcome: user ? await work(user.id) : ifNobody, cookies }
   }
   const nothing = fail('not-found' as const)
   const done = (isFound: boolean) => (isFound ? succeed(null) : nothing)
@@ -30,11 +31,11 @@ export const createProjectService = ({ projects, accounts }: { readonly projects
     list: (headers: Headers) =>
       asOwner<readonly ProjectSummary[]>(headers, succeed([]), async (owner) => succeed(await projects.list(owner))),
 
-    /** The first save is what creates a guest account. */
+    /** Saving creates a guest account for someone who has none yet. */
     create: async (headers: Headers, input: Input<'create'>): Promise<Reply<ProjectId>> => {
       const known = await accounts.identify(headers)
-      const { userId, cookies } = known.userId === undefined ? await accounts.createGuest() : { ...known, userId: known.userId }
-      return { outcome: await createProject(projects, userId, input), cookies }
+      const { user, cookies } = known.user ? known : (await newGuest(headers)) ?? known
+      return { outcome: user ? await createProject(projects, user.id, input) : fail('too-many-guests'), cookies }
     },
 
     load: (headers: Headers, { id }: Input<'id'>) =>

@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { emptyDocument, type CircuitDocument } from '#/domain/document'
+import type { Recording } from '#/application/recordings'
 import type { Example } from '#/domain/examples'
 import { chatToSave } from '#/application/projects'
 import { createProject } from '#/server/projects'
@@ -15,36 +16,42 @@ import { createEditorStore, type EditorStore } from './store'
 
 type State =
   | { readonly status: 'loading' | 'failed' }
-  | { readonly status: 'ready'; readonly store: EditorStore; readonly original: CircuitDocument }
+  | { readonly status: 'ready'; readonly store: EditorStore; readonly original: CircuitDocument; readonly hasDraft: boolean }
 
-/** Opens an example or an empty circuit, continuing from the draft in this browser if there is one. */
-export const EditorPage = ({ example, initialDescription }: { readonly example: Example | undefined; readonly initialDescription?: string | undefined }) => {
+type Props = {
+  readonly example?: Example | undefined
+  readonly recording?: Recording | undefined
+  readonly initialDescription?: string | undefined
+}
+
+/** Opens an example, a recorded answer or an empty circuit, continuing from the draft in this browser if there is one. */
+export const EditorPage = ({ example, recording, initialDescription }: Props) => {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [storageFailed, setStorageFailed] = useState(false)
-  const [title, setTitle] = useState(example?.title ?? 'New circuit')
+  const [title, setTitle] = useState(example?.title ?? recording?.title ?? 'New circuit')
   const { isBusy, error, run } = useRequest()
   const navigate = useNavigate()
-  const draftName = example?.id ?? 'new'
+  const draftName = example?.id ?? (recording ? `recorded-${recording.id}` : 'new')
 
   useEffect(() => {
-    const name = example?.id ?? 'new'
     const controller = new AbortController()
     const open = async () => {
       const original = example ? await layoutCircuit(runElkInWorker, example.circuit) : emptyDocument
       if (controller.signal.aborted) return
-      const store = createEditorStore(loadDraft(window.localStorage, name) ?? original)
+      const draft = loadDraft(window.localStorage, draftName)
+      const store = createEditorStore(draft ?? original)
       const stop = store.subscribe(({ history }, before) => {
-        if (history.present !== before.history.present) setStorageFailed(!saveDraft(window.localStorage, name, history.present))
+        if (history.present !== before.history.present) setStorageFailed(!saveDraft(window.localStorage, draftName, history.present))
       })
       controller.signal.addEventListener('abort', stop)
-      setState({ status: 'ready', store, original })
+      setState({ status: 'ready', store, original, hasDraft: draft !== undefined && draft.circuit.components.length > 0 })
     }
     open().catch((error: unknown) => {
       console.error('Could not open the circuit', error)
       if (!controller.signal.aborted) setState({ status: 'failed' })
     })
     return () => { controller.abort() }
-  }, [example])
+  }, [example, draftName])
 
   /** Turns the draft into a project, and continues editing it there. */
   const save = async (store: EditorStore) => {
@@ -65,7 +72,7 @@ export const EditorPage = ({ example, initialDescription }: { readonly example: 
       return (
         <Editor
           store={state.store} original={state.original} title={title} runElk={runElkInWorker} transport={chatTransport}
-          initialDescription={initialDescription} storageFailed={storageFailed}
+          recording={recording} initialDescription={initialDescription ?? (state.hasDraft ? undefined : recording?.steps[0].prompt)} storageFailed={storageFailed}
           saving={{
             saved: undefined, isBusy, isOutdated: false, error: error && describeError(error),
             onSave: () => { void save(state.store) }, onRename: setTitle,

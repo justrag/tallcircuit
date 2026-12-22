@@ -32,3 +32,8 @@
 .describe-form button.primary { border: 1px solid var(--ink); font-weight: 700; color: var(--on-ink); background: var(--ink); }
 .describe-form button:disabled { opacity: 0.45; cursor: default; }
 .describe-hint { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--text-soft); }
+
+.describe:has(.describe-recording) { max-height: 55%; }
+.describe-recording { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; }
+.describe-recording p { margin: 0; font-size: 0.875rem; }
+.describe-recording button { padding: 0.375rem 0.75rem; border: 1px solid var(--ink); border-radius: 6px; background: none; cursor: pointer; }

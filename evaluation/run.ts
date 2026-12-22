@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs'
 import { askAssistant } from '../src/adapters/assistant'
 import { modelFrom } from '../src/server/model'
+import { readSettings } from '../src/server/settings'
 import type { Circuit } from '../src/domain/circuit'
 import { changeCases } from './changes'
 import { creationCases, type CreationCase } from './creation'
@@ -11,7 +12,8 @@ const AT_ONCE = 3
 /** The two worked examples in SPEC.md have to be right every time. */
 const REPEATED = { ids: ['series-parallel', 'switch-in-branch'], times: 5 }
 
-const model = modelFrom(process.env)
+const settings = readSettings(process.env)
+const model = settings.ok ? modelFrom(settings.value.ai) : undefined
 if (!model) {
   console.error('Set ANTHROPIC_API_KEY in .env first.')
   process.exit(1)

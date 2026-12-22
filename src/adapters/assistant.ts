@@ -1,4 +1,4 @@
-import { isStepCount, streamText, tool, type InferUITools, type LanguageModel, type UIMessage } from 'ai'
+import { isStepCount, streamText, tool, type InferUITools, type LanguageModel, type LanguageModelUsage, type UIMessage } from 'ai'
 import { CHAT_LIMITS, type ChatMessage } from '#/application/chat'
 import { createCircuit, createCircuitInput } from '#/application/createCircuit'
 import { CHANGE_INSTRUCTIONS, CREATE_CIRCUIT_DESCRIPTION, CREATE_INSTRUCTIONS, PROPOSE_CHANGES_DESCRIPTION } from '#/application/instructions'
@@ -37,13 +37,58 @@ export type Question = {
   readonly circuit?: Circuit | undefined
 }
 
-export const askAssistant = (model: LanguageModel, { messages, circuit }: Question, abortSignal?: AbortSignal) => {
+type Options = {
+  readonly abortSignal?: AbortSignal
+  /** Called once at the end, however the request ends. */
+  readonly onDone?: (used: { readonly input: number; readonly output: number }) => unknown
+}
+
+/** Faster than the models write, so an answer that was cut short is never counted too low. */
+const TOKENS_PER_SECOND = 400
+
+/**
+ * Counts what a request used. The provider says so only at the end of each step, so a step that was cut
+ * short is estimated from the length of the question and the time it ran.
+ */
+const createMeter = (questionLength: number, onDone: Options['onDone']) => {
+  let used = { input: 0, output: 0 }
+  let stepStarted = performance.now()
+  let isAccepted = false
+  let isDone = false
+  const finish = (extra = { input: 0, output: 0 }) => {
+    if (isDone) return undefined
+    isDone = true
+    return onDone?.({ input: used.input + extra.input, output: used.output + extra.output })
+  }
+  const unfinishedStep = () => ({
+    input: questionLength,
+    output: Math.min(CHAT_LIMITS.outputTokens, Math.ceil(((performance.now() - stepStarted) / 1000) * TOKENS_PER_SECOND)),
+  })
+  return {
+    // The first of these comes from the library, before the provider has accepted the request.
+    onChunk: ({ chunk }: { readonly chunk: { readonly type: string } }) => { if (chunk.type !== 'start' && chunk.type !== 'error') isAccepted = true },
+    onStepEnd: ({ usage }: { readonly usage: LanguageModelUsage }) => {
+      used = { input: used.input + (usage.inputTokens ?? 0), output: used.output + (usage.outputTokens ?? 0) }
+      stepStarted = performance.now()
+      isAccepted = false
+    },
+    onEnd: async () => { await finish() },
+    onAbort: async () => { await finish(unfinishedStep()) },
+    onError: async ({ error }: { readonly error: unknown }) => {
+      console.error('The AI request failed', error)
+      // A request the provider refused outright costs nothing.
+      await finish(isAccepted ? unfinishedStep() : undefined)
+    },
+  }
+}
+
+export const askAssistant = (model: LanguageModel, { messages, circuit }: Question, { abortSignal, onDone }: Options = {}) => {
   // Only the last message carries the circuit: older versions of it would cost tokens and could mislead.
   const withCircuit = (text: string, index: number) => (circuit && index === messages.length - 1 ? `${describeCircuit(circuit)}\n\n${text}` : text)
+  const sent = messages.map(({ role, text }, index) => ({ role, content: withCircuit(text, index) }))
+  const instructions = circuit ? CHANGE_INSTRUCTIONS : CREATE_INSTRUCTIONS
   return streamText({
-    model,
-    instructions: circuit ? CHANGE_INSTRUCTIONS : CREATE_INSTRUCTIONS,
-    messages: messages.map(({ role, text }, index) => ({ role, content: withCircuit(text, index) })),
+    model, instructions, messages: sent,
     tools: { create_circuit: createTool, propose_changes: proposeTool(circuit ?? circuitFrom([])) } satisfies Tools,
     // The model is told about one tool only.
     activeTools: [circuit ? 'propose_changes' : 'create_circuit'],
@@ -51,6 +96,6 @@ export const askAssistant = (model: LanguageModel, { messages, circuit }: Questi
     stopWhen: isStepCount(CHAT_LIMITS.steps),
     maxOutputTokens: CHAT_LIMITS.outputTokens,
     ...(abortSignal ? { abortSignal } : {}),
-    onError: ({ error }) => { console.error('The AI request failed', error) },
+    ...createMeter(sent.reduce((sum, { content }) => sum + content.length, instructions.length), onDone),
   })
 }

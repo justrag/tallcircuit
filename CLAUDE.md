@@ -9,6 +9,7 @@
 - `pnpm test`: unit tests only. `pnpm test:stories` and `pnpm test:e2e` run the others.
 - `pnpm db:start`, then `pnpm db:migrate`: local PostgreSQL in Docker, on port 5433. End-to-end tests need it.
 - `pnpm db:generate`: writes a migration after a change to `src/adapters/drizzle/schema.ts`. Never edit a migration that has been committed.
+- `pnpm test:image` (after `docker build --tag tallcircuit:test .`) and `pnpm test:backup`: run after a change to `server.ts`, `Dockerfile`, settings or tables.
 - `pnpm evaluate`: sends prompts to the paid API. Run only when the user asks. Other tests must never call it; use `src/testing/fakeModel.ts`.
 - `pnpm storybook`: components on http://localhost:6006
 
@@ -29,6 +30,8 @@ New components get a story. Stories run as browser tests, and accessibility prob
 - Layers and allowed imports are defined in `eslint.config.js`.
 - React Flow types stay in `src/features/canvas`.
 - Every `ProjectRepository` operation takes the owner. A new one needs a test in `projectService.test.ts` that another user cannot use it.
+- Every AI request goes through the gate in `src/server/gate.ts`, which reserves its cost.
+- Settings are read only in `src/server/settings.ts`. A new one also goes in `.env.example`.
 - Route loaders also run in the browser. Reach server-only code through server functions.
 
 ## Git

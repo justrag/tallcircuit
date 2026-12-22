@@ -1,5 +1,6 @@
 import './chat.css'
 import type { ChatMessage } from '#/application/chat'
+import { RECORDED_FROM } from '#/application/recordings'
 import { DescribeForm } from './DescribeForm'
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   readonly hasCircuit: boolean
   /** True while the user decides about changes. Asking for more has to wait. */
   readonly isReviewing: boolean
+  /** Set when answers are played from a recording. `next` is the question that can be played now. */
+  readonly recording?: { readonly next: string | undefined; readonly onPlay: (question: string) => void } | undefined
   readonly onSend: (text: string) => void
   readonly onStop: () => void
 }
@@ -18,7 +21,7 @@ const Message = ({ role, text }: ChatMessage) => (
   <p data-role={role}><span className="visually-hidden">{role === 'user' ? 'You: ' : 'AI: '}</span>{text}</p>
 )
 
-export const DescribePanel = ({ messages, status, error, hasCircuit, isReviewing, onSend, onStop }: Props) => {
+export const DescribePanel = ({ messages, status, error, hasCircuit, isReviewing, recording, onSend, onStop }: Props) => {
   const isBusy = status !== 'idle'
   // With a circuit on the canvas, the last question and answer are enough. The rest can be opened.
   const lastQuestion = messages.findLastIndex(({ role }) => role === 'user')
@@ -42,6 +45,17 @@ export const DescribePanel = ({ messages, status, error, hasCircuit, isReviewing
         </div>
         {error !== undefined && <p className="describe-error" role="alert">{error}</p>}
       </div>
+      {recording && !isReviewing && (
+        <div className="describe-recording">
+          <p><strong>Recorded</strong> from {RECORDED_FROM}. Your own messages get live answers.</p>
+          {recording.next !== undefined && !isBusy && (
+            <button type="button" onClick={() => { if (recording.next !== undefined) recording.onPlay(recording.next) }}>
+              {hasCircuit ? 'Play the next question' : 'Play the recording'}
+              <span className="visually-hidden">: {recording.next}</span>
+            </button>
+          )}
+        </div>
+      )}
       {!isReviewing && <DescribeForm purpose={purpose} isBusy={isBusy} onSend={onSend} onStop={onStop} />}
     </section>
   )

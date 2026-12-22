@@ -1,10 +1,14 @@
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
+import { recordings } from '#/application/recordings'
 import { examples } from '#/domain/examples'
 import { EditorPage } from '#/features/editor/EditorPage'
 
-const search = z.object({ example: z.enum(examples.map(({ id }) => id)).optional().catch(undefined) })
+const search = z.object({
+  example: z.enum(examples.map(({ id }) => id)).optional().catch(undefined),
+  recorded: z.enum(recordings.map(({ id }) => id)).optional().catch(undefined),
+})
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -21,7 +25,7 @@ export const Route = createFileRoute('/edit')({
 })
 
 function EditPage() {
-  const { example } = Route.useSearch()
+  const { example, recorded } = Route.useSearch()
   const navigate = useNavigate()
   const description = useRouterState({ select: ({ location }) => location.state.description })
   const [initialDescription] = useState(description)
@@ -29,5 +33,10 @@ function EditPage() {
   useEffect(() => {
     if (description !== undefined) void navigate({ to: '/edit', search: true, replace: true, state: {} })
   }, [description, navigate])
-  return <EditorPage key={example ?? 'new'} initialDescription={initialDescription} example={examples.find(({ id }) => id === example)} />
+  return (
+    <EditorPage
+      key={example ?? recorded ?? 'new'} initialDescription={initialDescription}
+      example={examples.find(({ id }) => id === example)} recording={recordings.find(({ id }) => id === recorded)}
+    />
+  )
 }

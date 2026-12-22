@@ -1,6 +1,6 @@
 import './projects.css'
 import { Link, useHydrated } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { readProjectName, type ProjectId, type ProjectSummary } from '#/application/projects'
 import { TextField } from '../canvas/TextField'
 import { SavedTime } from './SavedTime'
@@ -9,11 +9,13 @@ type Props = {
   readonly projects: readonly ProjectSummary[]
   readonly isBusy: boolean
   readonly error: string | undefined
+  /** Who the projects belong to. */
+  readonly account: ReactNode
   readonly onRename: (id: ProjectId, name: string) => void
   readonly onDelete: (id: ProjectId) => void
 }
 
-const Row = ({ project: { id, name, revision, savedAt }, isBusy, onRename, onDelete }: Omit<Props, 'projects' | 'error'> & { readonly project: ProjectSummary }) => {
+const Row = ({ project: { id, name, revision, savedAt }, isBusy, onRename, onDelete }: Omit<Props, 'projects' | 'error' | 'account'> & { readonly project: ProjectSummary }) => {
   const [mode, setMode] = useState<'show' | 'rename' | 'delete'>('show')
   const show = () => { setMode('show') }
   return (
@@ -43,7 +45,7 @@ const Row = ({ project: { id, name, revision, savedAt }, isBusy, onRename, onDel
   )
 }
 
-export const ProjectList = ({ projects, error, isBusy, ...actions }: Props) => {
+export const ProjectList = ({ projects, error, isBusy, account, ...actions }: Props) => {
   // Buttons sent by the server do nothing until the page has finished loading.
   const isReady = useHydrated()
   return (
@@ -54,11 +56,9 @@ export const ProjectList = ({ projects, error, isBusy, ...actions }: Props) => {
       {projects.length === 0
         ? <p>You have no saved projects yet. <Link to="/">Describe a circuit</Link> or <Link to="/edit">start with an empty one</Link>, then select Save.</p>
         : (
-            <>
-              <ul className="page-list">{projects.map((project) => <Row key={project.id} project={project} isBusy={isBusy || !isReady} {...actions} />)}</ul>
-              <p className="footnote">Your projects belong to this browser. If you clear its cookies, you cannot open them again.</p>
-            </>
+            <ul className="page-list">{projects.map((project) => <Row key={project.id} project={project} isBusy={isBusy || !isReady} {...actions} />)}</ul>
           )}
+      {account}
     </main>
   )
 }

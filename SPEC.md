@@ -104,7 +104,9 @@ Each lamp is 24 Ω.
 
 ### 3.1 First visit
 
-The landing page has a prompt box and a few example descriptions. Submitting opens the editor. Recorded examples open without calling the AI.
+The landing page has a prompt box and a few example descriptions. Submitting opens the editor.
+
+Recorded examples play real answers from Haiku without calling the AI. They are marked as recorded and say when. One of them continues with a change to review, as long as the user has not altered the circuit it belongs to. Any other message goes to the live AI.
 
 ### 3.2 Creating a circuit
 
@@ -153,7 +155,7 @@ Follow-up requests to a non-empty circuit produce a review, not an immediate edi
 ### 3.6 Saving and history
 
 - **Save** creates a numbered revision, shown to users as a version. Nothing from the AI is saved without it.
-- The first save creates a guest account, if there is none, and the project. Trying the app creates nothing on the server.
+- The first save or the first AI request creates a guest account, if there is none. Drawing, solving, examples and recordings create nothing on the server.
 - The project list and the history page let users rename, delete, view and restore.
 - The unsaved draft is also kept in browser storage, with the revision it is based on, to survive a reload.
 - The conversation with the AI is saved with the project on **Save** and deleted with it. A change to the conversation alone does not count as an unsaved change.
@@ -331,7 +333,7 @@ Claude Haiku 5.5 (`claude-haiku-5-5`), set by `AI_MODEL`. Move to Claude Sonnet 
 
 ### 7.3 Limits
 
-Configurable starting values:
+All of these count over the last 24 hours. The daily numbers can be changed in the settings.
 
 | Limit | Value |
 |---|---|
@@ -341,10 +343,17 @@ Configurable starting values:
 | Guest requests per day | 10 |
 | Signed-in requests per day | 40 |
 | Requests per IP address per day | 40 |
+| New guest accounts per IP address per day | 20 |
+| Newest conversation sent | 20 messages, 12,000 characters |
+| Circuit sent | 20,000 characters as text |
+| Time per request | 2 minutes |
 | Whole-site spend per day | $0.25 |
 
-- Cost is reserved before each call and corrected afterwards, so parallel requests cannot pass the cap.
+- The most a request can cost, about $0.036, is reserved before the call and corrected afterwards. Checking and reserving happen under one database lock, so parallel requests cannot pass a limit together.
 - Output tokens per step are capped.
+- A request the provider refuses costs nothing and does not count. One that is cancelled is charged an estimate on the high side, because the provider reports usage only at the end of a step.
+- Deleting an account does not free what it spent.
+- A server without a database has no way to count, so it has no live AI.
 - The Anthropic account has a small prepaid balance with auto-reload off.
 - Over the limit, live AI is switched off with an explanation. Recorded examples, editing and solving keep working.
 
@@ -386,7 +395,7 @@ A light hexagonal structure: business rules do not depend on the framework, data
 src/
   domain/          # circuit, changes, validation, solver, units, SPICE
   application/     # use cases and ports
-  adapters/        # drizzle/, anthropic/, recorded/, in-memory/
+  adapters/        # drizzle/, the AI model
   server/          # config, wiring, auth, server functions
   routes/          # pages, loaders, HTTP endpoints
   features/        # React: canvas, chat, review, results, history
@@ -395,7 +404,7 @@ src/
 - `domain` imports from no other folder. `application` imports only `domain`.
 - `routes` and `features` never import `adapters` or the server wiring.
 - ESLint enforces these rules.
-- Ports: `CircuitRepository`, `CircuitAssistant`, `UsageBudget`. The solver is pure code and is called directly.
+- Ports: `ProjectRepository`, `UsageRepository`. The solver is pure code and is called directly.
 - Server functions validate input, identify the user, call a use case and map the result.
 - React Flow types stay in `features/canvas`.
 
@@ -404,12 +413,12 @@ src/
 | Route | Purpose | Rendering |
 |---|---|---|
 | `/` | Prompt box and examples | Full SSR |
-| `/edit` | Editor for an example or an empty circuit | Rendered in the browser |
-| `/projects` | Project list | Full SSR |
+| `/edit` | Editor for an example, a recording or an empty circuit | Rendered in the browser |
+| `/projects` | Project list, signing in and out | Full SSR |
 | `/projects/$projectId` | Editor, chat, results | Data loaded on the server, canvas rendered in the browser |
 | `/projects/$projectId/history` | Revisions and comparison | Full SSR, slower data streamed |
 | `/api/chat` | AI responses | Server only |
-| `/api/auth/*` | Better Auth | Server only |
+| `/api/auth/callback/*` | The way back from GitHub or Google. The rest of Better Auth is not reachable from outside | Server only |
 | `/api/health` | Health check | Server only |
 
 Search params are validated and hold linkable view state, such as compared revisions and the selected part. Loaders can run in the browser, so they reach the database only through server functions. Every server function and endpoint checks ownership itself.
@@ -432,9 +441,10 @@ Besides Better Auth's own tables:
 | `projects` | Owner, name, current revision |
 | `revisions` | Project, number, circuit, placement, revision it was restored from, time |
 | `chat_messages` | Project, position, role, text |
-| `ai_usage` | User, hashed IP address, model, tokens, cost, time |
+| `ai_requests` | User, hashed IP address, reserved or real cost, start and end |
+| `new_guests` | Hashed IP address and time of each new guest account |
 
-Revisions are never edited. Saving checks the expected current revision in the same transaction. A user can have 100 projects of 500 revisions. Stored JSON is validated when read.
+Revisions are never edited. Saving checks the expected current revision in the same transaction. A user can have 100 projects of 500 revisions, and 20 MB in all. Stored JSON is validated when read.
 
 ## 9. Security and privacy
 
@@ -459,14 +469,16 @@ Circuits are passed to the model as JSON labelled untrusted. This helps but is n
 - Guest access by default, using a cookie. Clearing it loses the guest's projects, so GitHub and Google sign-in are offered for keeping work. No passwords or email.
 - Someone else's project looks the same as one that does not exist.
 - When a guest signs in, their projects and usage move to the account before the guest user is deleted.
-- Guests who never sign in are deleted with their data after 30 days.
+- A guest's session ends 30 days after their last visit. Nobody can open their projects from then on, so the guest and their data are deleted.
+- Signing in is offered only for providers whose keys are set. The access tokens they return are not stored.
+- A sign-in that fails or is refused changes nothing.
 
 ### 9.3 Secrets and personal data
 
-- Server configuration is validated at startup. Secrets never use the `VITE_` prefix, which would expose them to the browser.
+- Server configuration is validated at startup. All mistakes are listed together, without their values, and the app does not start. Secrets never use the `VITE_` prefix, which would expose them to the browser.
 - `.env` is ignored by Git; `.env.example` lists names only.
 - Local and production use separate Anthropic keys and OAuth apps.
-- IP addresses are stored as keyed hashes for 7 days. The forwarded address is trusted only from the reverse proxy.
+- IP addresses are stored as keyed hashes for 7 days. The forwarded address is trusted only from the reverse proxy, and an IPv6 network of 64 bits counts as one address.
 - The chat states that messages and the circuit are sent to Anthropic.
 
 ## 10. Deployment
@@ -474,7 +486,8 @@ Circuits are passed to the model as JSON labelled untrusted. This helps but is n
 - One small Hetzner server (CX23 or CAX11) running Coolify, the app and Postgres.
 - GitHub Actions tests, builds the image for the server's architecture and publishes it to GHCR. Coolify pulls it.
 - Runtime secrets are set in Coolify, never as Docker build arguments.
-- Migrations run before the new version starts.
+- Each new version updates the database, then checks its own health, before it takes visitors. The version before it is still running at that moment, so a migration must not break it.
+- When a version stops, it has 25 seconds to finish answers in progress.
 - Postgres is not public. Backups go off the server daily, and a restore is tested before launch.
 - Coolify uses two-factor sign-in; SSH accepts keys only.
 
@@ -487,6 +500,7 @@ Circuits are passed to the model as JSON labelled untrusted. This helps but is n
 | Property-based | Random circuits obey the checks in 5.4; random edits leave every wire connected; diff and apply round-trip |
 | Reference | A set of circuits exported to SPICE and compared with **ngspice** in CI |
 | Integration | Repositories, simultaneous saves, guest sign-in, budget reservation |
+| Release | The Docker image runs the whole app and keeps projects across a restart; a backup restores to the same data |
 | Fake model | Invalid circuits, unknown parts, endless retries, no tool call, hostile names |
 | End-to-end | Describe, edit, solve, review, save, restore; both themes |
 

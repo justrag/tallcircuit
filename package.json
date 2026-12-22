@@ -6,6 +6,7 @@
     "dev": "vite dev --port 3000",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node server.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project unit",
@@ -18,7 +19,9 @@
     "db:start": "docker compose up --detach --wait",
     "db:stop": "docker compose stop",
     "db:migrate": "drizzle-kit migrate",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "test:backup": "tsx scripts/testBackup.ts",
+    "test:image": "tsx scripts/testImage.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.127",
@@ -35,6 +38,7 @@
     "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "srvx": "1.0.11",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },

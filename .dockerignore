@@ -1,0 +1,15 @@
+# Everything is left out, except what the build needs.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!tsr.config.json
+!vite.config.ts
+!server.ts
+!src
+!drizzle
+!public
+**/*.test.ts
+**/*.stories.tsx
+**/.env*

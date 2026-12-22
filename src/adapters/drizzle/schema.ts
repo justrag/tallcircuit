@@ -80,3 +80,22 @@ export const chatMessages = pgTable('chat_messages', {
   role: text('role', { enum: ['user', 'assistant'] }).notNull(),
   text: text('text').notNull(),
 }, (table) => [primaryKey({ columns: [table.projectId, table.position] })])
+
+/** Requests to the AI, for limits and spending. `cost` is what was reserved until `finishedAt` is set. */
+export const aiRequests = pgTable('ai_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  // Deleting an account must not free its spending.
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  /** A keyed hash, removed after 7 days. */
+  address: text('address'),
+  cost: integer('cost').notNull(),
+  startedAt: time('started_at').notNull().defaultNow(),
+  finishedAt: time('finished_at'),
+}, (table) => [index().on(table.startedAt)])
+
+/** One row for each guest account made, to limit how many an address can make. Kept for 7 days. */
+export const newGuests = pgTable('new_guests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  address: text('address').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, (table) => [index().on(table.address, table.createdAt)])

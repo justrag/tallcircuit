@@ -11,7 +11,7 @@ const answerWith = async (page: Page, ...steps: readonly [FakeStep, ...FakeStep[
   await page.route('**/api/chat', async (route) => {
     const body = route.request().postData() ?? ''
     requests.push(body)
-    const response = await handleChat(new Request('http://localhost/api/chat', { method: 'POST', body }), model)
+    const response = await handleChat(new Request('http://localhost/api/chat', { method: 'POST', body }), () => ({ model }))
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
   })
   return requests

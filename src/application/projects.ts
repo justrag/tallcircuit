@@ -5,7 +5,7 @@ import { LIMITS } from '#/domain/validate'
 import { chatMessage, type ChatMessage } from './chat'
 import { checkDocument } from './documentSchema'
 
-export const PROJECT_LIMITS = { nameLength: 80, projects: 100, revisions: 500, documentBytes: 500_000, chatMessages: 200 } as const
+export const PROJECT_LIMITS = { nameLength: 80, projects: 100, revisions: 500, documentBytes: 500_000, chatMessages: 200, storedBytes: 20_000_000 } as const
 
 export type UserId = string
 export type ProjectId = string
@@ -16,7 +16,7 @@ export type Project = { readonly id: ProjectId; readonly name: string; readonly 
 export type RevisionSummary = { readonly number: number; readonly savedAt: string; readonly restoredFrom?: number }
 
 /** A project that belongs to someone else is reported as not found, so nobody can learn that it exists. */
-export type ProjectError = 'not-found' | 'conflict' | 'too-many' | 'invalid' | 'unavailable'
+export type ProjectError = 'not-found' | 'conflict' | 'too-many' | 'invalid' | 'unavailable' | 'too-many-guests'
 export type Outcome<Value> = Result<Value, ProjectError>
 
 export type NewRevision = {
@@ -34,6 +34,8 @@ export type ProjectRepository = {
   readonly load: (owner: UserId, id: ProjectId) => Promise<Project | undefined>
   /** Adds a revision only if `expected` is still the current one. Returns the new number. */
   readonly save: (owner: UserId, id: ProjectId, revision: NewRevision) => Promise<Result<number, 'not-found' | 'conflict'>>
+  /** How much space all revisions of an owner take. */
+  readonly storedBytes: (owner: UserId) => Promise<number>
   readonly rename: (owner: UserId, id: ProjectId, name: string) => Promise<boolean>
   readonly remove: (owner: UserId, id: ProjectId) => Promise<boolean>
   readonly listRevisions: (owner: UserId, id: ProjectId) => Promise<readonly RevisionSummary[]>
@@ -74,12 +76,14 @@ const documentToSave = (data: unknown): CircuitDocument | undefined => {
 
 const found = <Value>(value: Value | undefined): Outcome<Value> => (value === undefined ? fail('not-found') : succeed(value))
 
+const isFull = async (projects: ProjectRepository, owner: UserId) => (await projects.storedBytes(owner)) >= PROJECT_LIMITS.storedBytes
+
 export const createProject = async (
   projects: ProjectRepository, owner: UserId, input: { readonly name: string; readonly document: unknown; readonly chat?: readonly ChatMessage[] | undefined },
 ): Promise<Outcome<ProjectId>> => {
   const document = documentToSave(input.document)
   if (!document) return fail('invalid')
-  if ((await projects.list(owner)).length >= PROJECT_LIMITS.projects) return fail('too-many')
+  if ((await projects.list(owner)).length >= PROJECT_LIMITS.projects || (await isFull(projects, owner))) return fail('too-many')
   return succeed(await projects.create(owner, input.name, document, input.chat ?? []))
 }
 
@@ -92,7 +96,7 @@ export const saveProject = async (
 ): Promise<Outcome<number>> => {
   const document = documentToSave(input.document)
   if (!document) return fail('invalid')
-  if (input.expected >= PROJECT_LIMITS.revisions) return fail('too-many')
+  if (input.expected >= PROJECT_LIMITS.revisions || (await isFull(projects, owner))) return fail('too-many')
   return projects.save(owner, input.id, { expected: input.expected, document, chat: input.chat })
 }
 
@@ -105,7 +109,7 @@ export const restoreRevision = async (
   projects: ProjectRepository, owner: UserId,
   input: { readonly id: ProjectId; readonly number: number; readonly expected: number },
 ): Promise<Outcome<number>> => {
-  if (input.expected >= PROJECT_LIMITS.revisions) return fail('too-many')
+  if (input.expected >= PROJECT_LIMITS.revisions || (await isFull(projects, owner))) return fail('too-many')
   const document = await projects.loadRevision(owner, input.id, input.number)
   return document
     ? projects.save(owner, input.id, { expected: input.expected, document, restoredFrom: input.number })

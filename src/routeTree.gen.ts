@@ -12,9 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as EditRouteImport } from './routes/edit'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects.$projectId.index'
 import { Route as ProjectsProjectIdHistoryRouteImport } from './routes/projects.$projectId.history'
+import { Route as ApiAuthCallbackProviderRouteImport } from './routes/api/auth.callback.$provider'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -29,6 +31,11 @@ const EditRoute = EditRouteImport.update({
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
   path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
@@ -47,31 +54,42 @@ const ProjectsProjectIdHistoryRoute =
     path: '/projects/$projectId/history',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAuthCallbackProviderRoute = ApiAuthCallbackProviderRouteImport.update({
+  id: '/api/auth/callback/$provider',
+  path: '/api/auth/callback/$provider',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/edit': typeof EditRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/health': typeof ApiHealthRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/history': typeof ProjectsProjectIdHistoryRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/api/auth/callback/$provider': typeof ApiAuthCallbackProviderRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/edit': typeof EditRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/health': typeof ApiHealthRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/history': typeof ProjectsProjectIdHistoryRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
+  '/api/auth/callback/$provider': typeof ApiAuthCallbackProviderRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/edit': typeof EditRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/health': typeof ApiHealthRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/history': typeof ProjectsProjectIdHistoryRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/api/auth/callback/$provider': typeof ApiAuthCallbackProviderRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -79,34 +97,42 @@ export interface FileRouteTypes {
     | '/'
     | '/edit'
     | '/api/chat'
+    | '/api/health'
     | '/projects/'
     | '/projects/$projectId/history'
     | '/projects/$projectId/'
+    | '/api/auth/callback/$provider'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/edit'
     | '/api/chat'
+    | '/api/health'
     | '/projects'
     | '/projects/$projectId/history'
     | '/projects/$projectId'
+    | '/api/auth/callback/$provider'
   id:
     | '__root__'
     | '/'
     | '/edit'
     | '/api/chat'
+    | '/api/health'
     | '/projects/'
     | '/projects/$projectId/history'
     | '/projects/$projectId/'
+    | '/api/auth/callback/$provider'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   EditRoute: typeof EditRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdHistoryRoute: typeof ProjectsProjectIdHistoryRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
+  ApiAuthCallbackProviderRoute: typeof ApiAuthCallbackProviderRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -132,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/': {
       id: '/projects/'
       path: '/projects'
@@ -153,6 +186,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/callback/$provider': {
+      id: '/api/auth/callback/$provider'
+      path: '/api/auth/callback/$provider'
+      fullPath: '/api/auth/callback/$provider'
+      preLoaderRoute: typeof ApiAuthCallbackProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -160,9 +200,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   EditRoute: EditRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdHistoryRoute: ProjectsProjectIdHistoryRoute,
   ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
+  ApiAuthCallbackProviderRoute: ApiAuthCallbackProviderRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

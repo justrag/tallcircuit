@@ -74,6 +74,15 @@ export const projectsIn = (database: Database): ProjectRepository => ({
       return succeed(expected + 1)
     }),
 
+  storedBytes: async (owner) => {
+    const [row] = await database
+      .select({ bytes: sql<number>`coalesce(sum(pg_column_size(${revisions.circuit}) + pg_column_size(${revisions.placement})), 0)::int` })
+      .from(revisions)
+      .innerJoin(projects, eq(projects.id, revisions.projectId))
+      .where(eq(projects.ownerId, owner))
+    return row?.bytes ?? 0
+  },
+
   rename: async (owner, id, name) =>
     (await database.update(projects).set({ name }).where(ownedBy(owner, id)).returning({ id: projects.id })).length > 0,
 

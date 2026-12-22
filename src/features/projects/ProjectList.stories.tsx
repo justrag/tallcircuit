@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { RouterDecorator } from '#/testing/RouterDecorator'
+import { AccountPanel } from './AccountPanel'
 import { ProjectList } from './ProjectList'
 
 const meta = {
@@ -10,7 +11,7 @@ const meta = {
       { id: '1', name: 'Wheatstone bridge', revision: 4, savedAt: '2026-12-22T17:04:00Z' },
       { id: '2', name: 'Two lamps and a bypass switch', revision: 1, savedAt: '2026-12-20T09:30:00Z' },
     ],
-    isBusy: false, error: undefined, onRename: fn(), onDelete: fn(),
+    isBusy: false, error: undefined, account: <AccountPanel account={{ name: undefined, providers: [] }} isBusy={false} error={undefined} onSignIn={fn()} onSignOut={fn()} />, onRename: fn(), onDelete: fn(),
   },
 } satisfies Meta<typeof ProjectList>
 export default meta

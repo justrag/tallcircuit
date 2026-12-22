@@ -1,8 +1,9 @@
 import './editor.css'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import type { ChatTransport } from 'ai'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { readProjectName } from '#/application/projects'
+import { nextStep, type Recording } from '#/application/recordings'
 import type { Circuit, PartKind } from '#/domain/circuit'
 import type { CircuitDocument } from '#/domain/document'
 import type { AssistantMessage } from '#/server/chat'
@@ -11,6 +12,7 @@ import { layoutCircuit, type RunElk } from '../canvas/layout'
 import { TextField } from '../canvas/TextField'
 import { ReviewPanel } from '../review/ReviewPanel'
 import { DescribePanel } from '../chat/DescribePanel'
+import { withRecording } from '../chat/recordedTransport'
 import { useDescribe } from '../chat/useDescribe'
 import { EditorContext, useEditor, useEditorActions } from './EditorContext'
 import { Palette } from './Palette'
@@ -44,6 +46,8 @@ type Props = {
   readonly transport: ChatTransport<AssistantMessage>
   /** A description to send to the AI as soon as the editor opens. */
   readonly initialDescription?: string | undefined
+  /** Real answers to play instead of asking the AI. */
+  readonly recording?: Recording | undefined
   /** Shown when the browser will not store the draft. */
   readonly storageFailed?: boolean
   readonly saving: Saving
@@ -51,7 +55,7 @@ type Props = {
 
 const ignore = () => undefined
 
-const Workspace = ({ title, original, runElk, transport, initialDescription, storageFailed = false, saving }: Omit<Props, 'store'>) => {
+const Workspace = ({ title, original, runElk, transport, initialDescription, recording, storageFailed = false, saving }: Omit<Props, 'store'>) => {
   const actions = useEditorActions()
   const document = useEditor(({ history }) => history.present)
   const canUndo = useEditor(({ history }) => history.past.length > 0)
@@ -72,8 +76,9 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
     [actions, runElk],
   )
   const { components } = document.circuit
+  const played = useMemo(() => (recording ? withRecording(transport, recording) : transport), [transport, recording])
   const describe = useDescribe({
-    transport, circuit: components.length > 0 ? document.circuit : undefined, history: chat, onHistory: actions.setChat,
+    transport: played, circuit: components.length > 0 ? document.circuit : undefined, history: chat, onHistory: actions.setChat,
     onCircuit: draw, onProposal: actions.propose, initial: initialDescription,
   })
   // The circuit must not change while the AI or the layout is working on it, during a review, or while it is being saved.
@@ -140,6 +145,7 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, sto
         />
         <DescribePanel
           messages={describe.messages} status={describe.status} error={describe.error} hasCircuit={components.length > 0}
+          recording={recording && { next: nextStep(recording, document.circuit)?.prompt, onPlay: describe.send }}
           isReviewing={review !== undefined} onSend={describe.send} onStop={describe.stop}
         />
       </main>

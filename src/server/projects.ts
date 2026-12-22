@@ -3,16 +3,14 @@ import { getRequestHeaders, setResponseHeader } from '@tanstack/react-start/serv
 import { projectInput, type Outcome } from '#/application/projects'
 import { fail } from '#/domain/result'
 import type { ProjectService, Reply } from './projectService'
-import { projectServiceFrom } from './setup'
+import { services } from './setup'
 
-let shared: { readonly service: ProjectService | undefined } | undefined
-
-/** Connects on first use, so the app also runs without a database. */
+/** Without a database, the rest of the app still runs. */
 const run = async <Value>(work: (service: ProjectService, headers: Headers) => Promise<Reply<Value>>): Promise<Outcome<Value>> => {
   try {
-    shared ??= { service: projectServiceFrom(process.env) }
-    if (!shared.service) return fail('unavailable')
-    const { outcome, cookies } = await work(shared.service, getRequestHeaders())
+    const service = services().stored?.projects
+    if (!service) return fail('unavailable')
+    const { outcome, cookies } = await work(service, getRequestHeaders())
     if (cookies.length > 0) setResponseHeader('set-cookie', [...cookies])
     return outcome
   } catch (error) {
