@@ -1,6 +1,6 @@
 # TallCircuit: specification
 
-Status: steps 1 to 3 of the build order are complete
+Status: steps 1 to 7 of the build order are complete. The app is online at https://tallcircuit.justrag.dev.
 
 ## 1. Summary
 
