@@ -32,6 +32,7 @@ export type EditorActions = {
   readonly add: (kind: PartKind['kind'], near: Point) => void
   readonly move: (moves: ReadonlyMap<ComponentId, Point>) => void
   readonly connect: (from: Terminal, to: Terminal) => void
+  readonly disconnect: (from: Terminal) => void
   readonly setValue: (id: ComponentId, value: PartKind) => void
   readonly rename: (id: ComponentId, name: string) => void
   readonly toggleSwitch: (id: ComponentId) => void
@@ -93,6 +94,9 @@ export const createEditorStore = (document: CircuitDocument, chat: readonly Chat
         },
         connect: (from, to) => {
           change((present) => edit.connect(present, from, to))
+        },
+        disconnect: (from) => {
+          change((present) => edit.disconnect(present, from))
         },
         setValue: (id, value) => {
           change((present) => edit.setValue(present, id, value))

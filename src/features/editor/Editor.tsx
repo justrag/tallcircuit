@@ -15,6 +15,7 @@ import { DescribePanel } from '../chat/DescribePanel'
 import { withRecording } from '../chat/recordedTransport'
 import { useDescribe } from '../chat/useDescribe'
 import { EditorContext, useEditor, useEditorActions } from './EditorContext'
+import { ConnectionsPanel } from './ConnectionsPanel'
 import { Palette } from './Palette'
 import { ResultsTable } from './ResultsTable'
 import { SaveNotice } from './SaveNotice'
@@ -71,6 +72,7 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, rec
   const [tidying, setTidying] = useState<'no' | 'yes' | 'failed'>('no')
   const { screenToFlowPosition } = useReactFlow()
   const canvas = useRef<HTMLDivElement>(null)
+  const connections = useRef<HTMLSelectElement>(null)
   const draw = useCallback(
     async (circuit: Circuit) => { actions.replace(await layoutCircuit(runElk, circuit)) },
     [actions, runElk],
@@ -88,7 +90,7 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, rec
   const isSaved = document === saving.saved
   const isProject = saving.historyHref !== undefined
   const canSave = !isSaved && !isLocked && !saving.isOutdated && (isProject || components.length > 0)
-  useShortcuts(actions, editable, canSave ? saving.onSave : undefined)
+  useShortcuts(actions, editable, canSave ? saving.onSave : undefined, () => { connections.current?.focus() })
 
   const add = (kind: PartKind['kind']) => {
     const box = canvas.current?.getBoundingClientRect()
@@ -159,6 +161,12 @@ const Workspace = ({ title, original, runElk, transport, initialDescription, rec
           <ResultsTable
             components={components} results={solution?.parts} selected={selection.parts} editable={editable} isLocked={isLocked}
             onSelect={(id) => { actions.select({ parts: [id], wires: [] }) }} actions={actions}
+          />
+        )}
+        {isWide && !review && components.length > 0 && (
+          <ConnectionsPanel
+            ref={connections} document={document} selected={selection.parts} isDisabled={isLocked}
+            onSelect={(id) => { actions.select({ parts: [id], wires: [] }) }} onConnect={actions.connect} onDisconnect={actions.disconnect}
           />
         )}
         {!review && solution && components.some(({ kind }) => kind === 'lamp') && (

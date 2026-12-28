@@ -35,6 +35,62 @@ test('build example 2.1 by hand and solve it', async ({ page }) => {
   await expect(row(page, 'R1')).toContainText('38.79 mA')
 })
 
+test('build and solve a circuit with only the keyboard', async ({ page }) => {
+  const { keyboard } = page
+  const focused = page.locator(':focus')
+  /** Presses Tab until something with this name has the focus, as a user would. */
+  const tabTo = async (name: string) => {
+    for (let presses = 0; presses < 60; presses += 1) {
+      await keyboard.press('Tab')
+      if ((await focused.count()) === 1 && (await focused.evaluate((element) => element.getAttribute('aria-label') ?? element.textContent)).trim() === name) return
+    }
+    throw new Error(`Tab never reached ${name}`)
+  }
+  await page.goto('/edit')
+  await expect(page.getByRole('button', { name: 'Add battery' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Add battery' }).focus()
+  await keyboard.press('Enter')
+  await tabTo('Add resistor')
+  await keyboard.press('Enter')
+  await keyboard.press('Enter')
+
+  const status = page.getByRole('form', { name: 'Connections' }).getByRole('status')
+  for (const [from, to, result] of [
+    ['V1, +', 'R1, top', 'V1, + side: connected to R1 top end.'],
+    ['R1, b', 'R2, top', 'R1, bottom end: connected to R2 top end.'],
+    ['R2, b', 'V1', 'R2, bottom end: connected to V1 − side.'],
+  ] as const) {
+    // From the list of ends, C is a letter to search for, so the shortcut is used from the button.
+    await keyboard.press('c')
+    await expect(page.getByRole('combobox', { name: 'End' })).toBeFocused()
+    await keyboard.type(from)
+    await keyboard.press('Tab')
+    await keyboard.press('Tab')
+    await expect(page.getByRole('combobox', { name: 'Connect to' })).toBeFocused()
+    await keyboard.type(to)
+    // Nobody can type the − of "V1, − side", but it is one step below "V1, + side".
+    if (to === 'V1') await keyboard.press('ArrowDown')
+    await keyboard.press('Tab')
+    await keyboard.press('Enter')
+    await expect(status).toHaveText(result)
+  }
+  await keyboard.press('Control+Enter')
+  await expect(row(page, 'R1')).toContainText('45 mA')
+})
+
+test('move a part with the arrow keys', async ({ page }) => {
+  await page.goto('/edit?example=series-parallel')
+  const part = page.locator('.react-flow__node').filter({ hasText: 'R3' })
+  const place = async () => (await part.getAttribute('style'))?.match(/translate\([^)]*\)/)?.[0]
+  await part.focus()
+  await page.keyboard.press('Enter')
+  const before = await place()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(place).not.toBe(before)
+  await page.keyboard.press('Control+z')
+  await expect.poll(place).toBe(before)
+})
+
 test('clicking a switch on the diagram changes the lamps', async ({ page }) => {
   await page.goto('/edit?example=bypass')
   await page.getByRole('button', { name: 'Solve' }).click()

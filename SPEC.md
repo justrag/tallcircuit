@@ -126,6 +126,7 @@ Recorded examples play real answers from Haiku without calling the AI. They are 
 - Open and close switches by clicking them.
 - Undo/redo, multi-select, keyboard shortcuts.
 - New parts appear unconnected, clear of everything else. Drag between two ends to connect them, or drag an unconnected part onto a wire to insert it there. A hint explains this while any end is unconnected.
+- **Connections**, below the table, says what each end is connected to, and connects or disconnects it without dragging. The C key goes there. Ends are named by where they are drawn, such as “R1, top end”, and a battery's by its poles.
 - A wire moves aside if the end of an unrelated part lands on it, so nothing looks connected unless it is.
 - **Tidy up** re-runs automatic layout. Nothing else moves parts the user has placed.
 - Incomplete circuits stay editable.
@@ -506,7 +507,7 @@ Circuits are passed to the model as JSON labelled untrusted. This helps but is n
 
 CI never calls a paid model.
 
-**Accessibility:** a component list and the results table give non-visual access to the circuit. Lamp state is given as text as well as glow. Review works fully by keyboard. Contrast meets WCAG 2.2 AA.
+**Accessibility:** a component list and the results table give non-visual access to the circuit. Lamp state is given as text as well as glow. The Connections panel says what is joined to what. Drawing, solving and review work fully by keyboard. Contrast meets WCAG 2.2 AA.
 
 **Performance:** dragging stays smooth with 100 parts on a typical laptop, confirmed by a recorded profile.
 

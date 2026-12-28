@@ -73,3 +73,12 @@
   .editor-canvas .describe { max-height: none; }
   .palette { display: none; }
 }
+
+.connections { margin-top: 1.5rem; }
+.connections h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.connections fieldset { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
+.connections select { min-width: 0; padding: 0.375rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; color: inherit; background: var(--canvas); }
+.connections button { padding: 0.375rem 0.75rem; border: 1px solid var(--ink); border-radius: 6px; background: none; cursor: pointer; }
+.connections button:not([aria-disabled='true'], :disabled):hover { background: var(--selected); }
+.connections button:is([aria-disabled='true'], :disabled) { opacity: 0.45; cursor: default; }
+.connections p { margin: 0.5rem 0 0; }
