@@ -14,10 +14,12 @@ type Surroundings = {
   readonly otherWires: readonly Segment[]
 }
 
+const distance = (p: Point, q: Point) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y)
+
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0)
 
-const segmentCost = (segment: Segment, { otherEnds, symbols, labels, otherWires }: Surroundings): number => {
-  const [p, q] = segment
+/** What a straight piece costs because of the things around it, on top of its length. */
+const obstacleCost = (segment: Segment, { otherEnds, symbols, labels, otherWires }: Surroundings): number => {
   const wires = otherWires.map((other): number => {
     switch (meetingOf(segment, other)) {
       case 'overlap': return COST.alongOtherWire
@@ -27,7 +29,6 @@ const segmentCost = (segment: Segment, { otherEnds, symbols, labels, otherWires 
     }
   })
   return (
-    Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + COST.bend +
     COST.throughPart * otherEnds.filter((box) => crossesBox(segment, box)).length +
     COST.throughPart * symbols.filter((box) => crossesBox(segment, box)).length +
     COST.throughLabel * labels.filter((box) => crossesBox(segment, box)).length +
@@ -35,13 +36,18 @@ const segmentCost = (segment: Segment, { otherEnds, symbols, labels, otherWires 
   )
 }
 
-const routeCost = (route: readonly Point[], surroundings: Surroundings): number =>
-  sum(segmentsOf(route).map((segment) => segmentCost(segment, surroundings)))
-
 type Priced = { readonly route: readonly Point[]; readonly cost: number }
 
-const cheapest = (routes: readonly Priced[]): Priced | undefined =>
-  routes.reduce<Priced | undefined>((best, next) => (best && best.cost <= next.cost ? best : next), undefined)
+/**
+ * The route with its cost, or undefined if that is not below `limit`. Obstacles only add to the cost,
+ * so most routes can be given up after looking at their length, which makes routing much faster.
+ */
+const priceBelow = (limit: number, route: readonly Point[], extra: number, surroundings: Surroundings): Priced | undefined => {
+  const segments = segmentsOf(route)
+  const least = extra + sum(segments.map(([p, q]) => distance(p, q) + COST.bend))
+  const cost = segments.reduce((total, segment) => (total < limit ? total + obstacleCost(segment, surroundings) : total), least)
+  return cost < limit ? { route, cost } : undefined
+}
 
 const stepOut = ({ point, out }: PlacedTerminal): Point => ({ x: point.x + out.x * GRID, y: point.y + out.y * GRID })
 
@@ -65,15 +71,18 @@ const nearby = (p: Point, q: Point, all: Surroundings): Surroundings => {
 
 /**
  * Tries every route with up to three straight pieces between two points, where the
- * middle piece is halfway or just beside a part, and picks the cheapest.
+ * middle piece is halfway or just beside a part, and picks the cheapest that costs less than `limit`.
  */
 const bestRoute = (
   start: PlacedTerminal,
   goal: Point,
   ending: readonly Point[],
   all: Surroundings,
+  limit = Infinity,
 ): Priced | undefined => {
   const s = stepOut(start)
+  const lead = distance(start.point, s)
+  if (lead + distance(s, goal) + COST.bend >= limit) return undefined
   const surroundings = nearby(s, goal, all)
   const boxes = [...surroundings.symbols, ...surroundings.labels]
   const columns = new Set([
@@ -84,17 +93,38 @@ const bestRoute = (
     s.y, goal.y, Math.round((s.y + goal.y) / 2 / GRID) * GRID,
     ...boxes.flatMap(({ y, height }) => [y - GRID, y + height + GRID]),
   ])
-  const middles: readonly (readonly Point[])[] = [
-    ...[...columns].map((x) => [{ x, y: s.y }, { x, y: goal.y }]),
-    ...[...rows].map((y) => [{ x: s.x, y }, { x: goal.x, y }]),
+  const middles: readonly Segment[] = [
+    ...[...columns].map((x): Segment => [{ x, y: s.y }, { x, y: goal.y }]),
+    ...[...rows].map((y): Segment => [{ x: s.x, y }, { x: goal.x, y }]),
   ]
-  return cheapest(
-    middles.map((middle) => {
-      // Priced before simplifying, so doubling back over itself still costs its full length.
-      const route = [start.point, s, ...middle, goal, ...ending]
-      return { route: simplify(route), cost: routeCost(simplify(route), surroundings) + (doublesBack(route) ? COST.alongOtherWire : 0) }
-    }),
-  )
+  return middles.reduce<Priced | undefined>((best, middle) => {
+    const [p, q] = middle
+    const below = best?.cost ?? limit
+    // A route costs at least its length, or the extra for doubling back. Most routes lose here, at almost no cost.
+    if (Math.min(lead + distance(s, p) + distance(p, q) + distance(q, goal) + COST.bend, COST.alongOtherWire) >= below) return best
+    // Checked before simplifying, so doubling back over itself still costs extra.
+    const route = [start.point, s, ...middle, goal, ...ending]
+    return priceBelow(below, simplify(route), doublesBack(route) ? COST.alongOtherWire : 0, surroundings) ?? best
+  }, undefined)
+}
+
+type Joined = Priced & { readonly index: number }
+
+/**
+ * The cheapest route from a terminal to any of these points, or the first of them if several cost the same.
+ * Near points are tried first: they usually win, and then most others are too far away to need a closer look.
+ */
+const bestRouteToAny = (start: PlacedTerminal, goals: readonly Point[], surroundings: Surroundings): Priced | undefined => {
+  const from = stepOut(start)
+  return goals
+    .map((goal, index) => ({ goal, index, away: distance(from, goal) }))
+    .toSorted((p, q) => p.away - q.away)
+    .reduce<Joined | undefined>((best, { goal, index }) => {
+      // Costs are whole numbers, so adding one lets an earlier point win with the same cost.
+      const limit = best && best.cost + (index < best.index ? 1 : 0)
+      const found = bestRoute(start, goal, [], surroundings, limit)
+      return found ? { ...found, index } : best
+    }, undefined)
 }
 
 /** True if a route turns straight back along the way it came. */
@@ -107,8 +137,6 @@ const doublesBack = (route: readonly Point[]): boolean => {
     return next !== undefined && step.x === -next.x && step.y === -next.y
   })
 }
-
-const distance = (p: Point, q: Point) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y)
 
 const clamp = (value: number, p: number, q: number) => Math.min(Math.max(value, Math.min(p, q)), Math.max(p, q))
 
@@ -162,9 +190,7 @@ const joinRemaining = (
   const wires = drawn.map(({ points }) => points)
   const next = nearestTo(wires.flat(), remaining)
   if (!next) return drawn
-  const best = cheapest(
-    joiningPoints(wires, stepOut(next), surroundings).flatMap((goal) => bestRoute(next, goal, [], surroundings) ?? []),
-  )
+  const best = bestRouteToAny(next, joiningPoints(wires, stepOut(next), surroundings), surroundings)
   const branch = asBranch(next, best?.route ?? [next.point])
   return joinRemaining([...drawn, branch], without(remaining, next), surroundings)
 }
@@ -180,9 +206,7 @@ export const routeNet = (terminals: readonly PlacedTerminal[], surroundings: Sur
   if (!third) return [asBranch(first, base)]
 
   // The third terminal decides where the first wire is cut, so that each terminal has its own branch.
-  const best = cheapest(
-    joiningPoints([base], stepOut(third), surroundings).flatMap((goal) => bestRoute(third, goal, [], surroundings) ?? []),
-  )
+  const best = bestRouteToAny(third, joiningPoints([base], stepOut(third), surroundings), surroundings)
   const route = best?.route ?? [third.point]
   const [fromFirst, fromSecond] = splitAt(base, route.at(-1) ?? third.point)
   return joinRemaining(

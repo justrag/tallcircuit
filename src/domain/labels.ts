@@ -45,9 +45,14 @@ export const labelSides = ({ circuit, placement }: CircuitDocument): LabelSides 
       }
       const first = defaultSide(item.part)
       const best = costOf(OPPOSITE[first]) < costOf(first) ? OPPOSITE[first] : first
-      return { ...chosen, [item.id]: best }
+      return chosen[item.id] === best ? chosen : { ...chosen, [item.id]: best }
     }, sides)
-  return Array.from({ length: PASSES }).reduce<LabelSides>((sides) => improve(sides), usual)
+  // A pass that changes nothing gives back the same object. Another one would change nothing either.
+  const settle = (sides: LabelSides, passes: number): LabelSides => {
+    const next = improve(sides)
+    return next === sides || passes === 1 ? next : settle(next, passes - 1)
+  }
+  return settle(usual, PASSES)
 }
 
 /** The area covered by parts, labels and wires. Undefined if nothing is drawn. */
