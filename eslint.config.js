@@ -40,6 +40,8 @@ export default defineConfig(
     rules: {
       'functional/no-classes': 'error',
       'functional/no-this-expressions': 'error',
+      // TypeScript itself misses a forgotten case where the function may return undefined.
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
       // A leading underscore marks a value that is taken out only to leave it behind.
       '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
